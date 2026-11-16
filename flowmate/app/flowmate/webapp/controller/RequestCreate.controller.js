@@ -131,7 +131,6 @@ sap.ui.define([
             "employeeVendorName",
             "invoiceDate",
             "invoiceNumber",
-            "costCentre",
             "totalValue"
         ],
         optional: [
@@ -141,20 +140,18 @@ sap.ui.define([
             "ofnReference",
             "siteId",
             "siteName",
+            "costCentre",
             "remarks"
         ]
     };
     const DIRECT_NON_PO_REIMB_LIAB_FIELDS = {
         required: DIRECT_NON_PO_REIMBURSEMENT_FIELDS.required
             .filter((sField) => sField !== "costCentre"),
-        optional: [
-            ...DIRECT_NON_PO_REIMBURSEMENT_FIELDS.optional,
-            "costCentre"
-        ]
+        optional: DIRECT_NON_PO_REIMBURSEMENT_FIELDS.optional
     };
     const DIRECT_OTHER_PAYMENTS_REIMB_FIELDS = {
         required: DIRECT_NON_PO_REIMBURSEMENT_FIELDS.required
-            .filter((sField) => !["employeeVendorCode", "employeeVendorName"].includes(sField))
+            .filter((sField) => !["employeeVendorCode", "employeeVendorName", "costCentre"].includes(sField))
             .concat("otherPaymentType_code"),
         optional: [
             ...DIRECT_NON_PO_REIMBURSEMENT_FIELDS.optional,
@@ -164,7 +161,7 @@ sap.ui.define([
     };
     const DIRECT_WATER_TOUCH_FUEL_OTHER_FIELDS = {
         required: DIRECT_NON_PO_REIMBURSEMENT_FIELDS.required
-            .filter((sField) => !["employeeVendorCode", "employeeVendorName"].includes(sField))
+            .filter((sField) => !["employeeVendorCode", "employeeVendorName", "costCentre"].includes(sField))
             .concat("utilityPaymentType_code"),
         optional: [
             ...DIRECT_NON_PO_REIMBURSEMENT_FIELDS.optional,

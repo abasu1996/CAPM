@@ -16,8 +16,11 @@ sap.ui.define([
     "sap/ui/core/ListItem",
     "sap/m/Input",
     "sap/m/SelectDialog",
-    "sap/m/StandardListItem"
-], (BaseController, fLibrary, Button, Dialog, MessageBox, MessageToast, Select, Text, Item, Filter, FilterOperator, Sorter, JSONModel, Label, ListItem, Input, SelectDialog, StandardListItem) => {
+    "sap/m/StandardListItem",
+    "sap/m/TableSelectDialog",
+    "sap/m/Column",
+    "sap/m/ColumnListItem"
+], (BaseController, fLibrary, Button, Dialog, MessageBox, MessageToast, Select, Text, Item, Filter, FilterOperator, Sorter, JSONModel, Label, ListItem, Input, SelectDialog, StandardListItem, TableSelectDialog, Column, ColumnListItem) => {
     "use strict";
     const GFA_CONFIRMATION_STEP_NO = 2;     
     const PAYMENT_COMPLETION_STEP_NO = 6;
@@ -705,13 +708,11 @@ sap.ui.define([
                 const oProcessorInput = new Input({
                     width: "100%",
                     placeholder: this.getText("selectProcessorPlaceholder"),
+                    showValueHelp: true,                 // default value-help icon, no arrow override
                     showSuggestion: true,
                     startSuggestion: 1,
                     filterSuggests: false,
                     maxSuggestionWidth: "28rem",
-                    showValueHelp: true,
-                    valueHelpIconSrc: "sap-icon://slim-arrow-down",
-                    // Typing clears the previous pick, then asks the backend (debounced)
                     liveChange: (oEvent) => {
                         sSelectedUserId = "";
                         const sQuery = (oEvent.getParameter("value") || "").trim();
@@ -727,14 +728,18 @@ sap.ui.define([
                         sSelectedUserId = oItem?.getKey() || "";
                         oProcessorInput.setValue(oItem?.getText() || "");
                     },
-                    // Arrow icon: full list with its own backend search
                     valueHelpRequest: () => {
                         if (!oPickerDialog) {
-                            oPickerDialog = new SelectDialog({
-                                title: this.getText("sendBackProcessorLabel"),
+                            oPickerDialog = new TableSelectDialog({
+                                title: this.getText("selectProcessorTitle"),
+                                noDataText: this.getText("noUsersFoundText"),
                                 growing: true,
                                 growingThreshold: 50,
-                                noDataText: this.getText("noUsersFoundText"),
+                                rememberSelections: false,
+                                columns: [
+                                    new Column({ header: new Text({ text: this.getText("userNameLabel") }) }),
+                                    new Column({ header: new Text({ text: this.getText("emailLabel") }) })
+                                ],
                                 search: (oEvt) => {
                                     oEvt.getSource().getBinding("items")
                                         ?.filter(fnBuildFilters((oEvt.getParameter("value") || "").trim()));
@@ -755,16 +760,19 @@ sap.ui.define([
                             this.getView().addDependent(oPickerDialog);
                         }
 
+                        // Rebind each time: the path depends on the selected step (team members or all users)
                         oPickerDialog.unbindAggregation("items");
                         oPickerDialog.bindAggregation("items", {
                             path: sUserPath(),
                             filters: fnBuildFilters(""),
                             sorter: new Sorter("displayName"),
                             templateShareable: false,
-                            template: new StandardListItem({
-                                title: "{displayName}",
-                                description: "{email}",
-                                type: "Active"
+                            template: new ColumnListItem({
+                                type: "Active",
+                                cells: [
+                                    new Text({ text: "{displayName}" }),
+                                    new Text({ text: "{email}" })
+                                ]
                             })
                         });
                         oPickerDialog.open();

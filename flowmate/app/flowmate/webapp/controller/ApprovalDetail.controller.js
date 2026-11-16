@@ -15,8 +15,11 @@ sap.ui.define([
     "sap/ui/model/Filter",
     "sap/ui/model/FilterOperator",
     "sap/ui/model/Sorter",
-    "sap/ui/model/json/JSONModel"
-], (BaseController, MessageBox, MessageToast, Button, Dialog, Select, Text, Label, Input, SelectDialog, StandardListItem, Item, ListItem, Filter, FilterOperator, Sorter, JSONModel) => {
+    "sap/ui/model/json/JSONModel",
+    "sap/m/TableSelectDialog",
+    "sap/m/Column",
+    "sap/m/ColumnListItem"
+], (BaseController, MessageBox, MessageToast, Button, Dialog, Select, Text, Label, Input, SelectDialog, StandardListItem, Item, ListItem, Filter, FilterOperator, Sorter, JSONModel, TableSelectDialog, Column, ColumnListItem) => {
     "use strict";
     const GFA_CONFIRMATION_STEP_NO = 2;
     const PAYMENT_COMPLETION_STEP_NO = 6;
@@ -437,7 +440,6 @@ sap.ui.define([
                     filterSuggests: false,
                     maxSuggestionWidth: "28rem",
                     showValueHelp: true,
-                    valueHelpIconSrc: "sap-icon://slim-arrow-down",
                     // Typing clears the previous pick, then asks the backend (debounced)
                     liveChange: (oEvent) => {
                         sSelectedUserId = "";
@@ -454,14 +456,19 @@ sap.ui.define([
                         sSelectedUserId = oItem?.getKey() || "";
                         oProcessorInput.setValue(oItem?.getText() || "");
                     },
-                    // Arrow icon: full list with its own backend search
+                    // Value help icon: table dialog (Name / Email) with its own backend search
                     valueHelpRequest: () => {
                         if (!oPickerDialog) {
-                            oPickerDialog = new SelectDialog({
-                                title: this.getText("sendBackProcessorLabel"),
+                            oPickerDialog = new TableSelectDialog({
+                                title: this.getText("selectProcessorTitle"),
+                                noDataText: this.getText("noUsersFoundText"),
                                 growing: true,
                                 growingThreshold: 50,
-                                noDataText: this.getText("noUsersFoundText"),
+                                rememberSelections: false,
+                                columns: [
+                                    new Column({ header: new Text({ text: this.getText("userNameLabel") }) }),
+                                    new Column({ header: new Text({ text: this.getText("emailLabel") }) })
+                                ],
                                 search: (oEvt) => {
                                     oEvt.getSource().getBinding("items")
                                         ?.filter(fnBuildFilters((oEvt.getParameter("value") || "").trim()));
@@ -482,16 +489,19 @@ sap.ui.define([
                             this.getView().addDependent(oPickerDialog);
                         }
 
+                        // Rebind each time: path depends on the selected step (team members or all users)
                         oPickerDialog.unbindAggregation("items");
                         oPickerDialog.bindAggregation("items", {
                             path: sUserPath(),
                             filters: fnBuildFilters(""),
                             sorter: new Sorter("displayName"),
                             templateShareable: false,
-                            template: new StandardListItem({
-                                title: "{displayName}",
-                                description: "{email}",
-                                type: "Active"
+                            template: new ColumnListItem({
+                                type: "Active",
+                                cells: [
+                                    new Text({ text: "{displayName}" }),
+                                    new Text({ text: "{email}" })
+                                ]
                             })
                         });
                         oPickerDialog.open();

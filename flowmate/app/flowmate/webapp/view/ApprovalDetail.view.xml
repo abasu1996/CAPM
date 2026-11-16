@@ -64,7 +64,7 @@
                         press=".onApprove" />
                     <Button
                         text="{i18n>sendBackButton}"
-                        enabled="{= ${status_code} !== 'APPROVED' &amp;&amp; ${status_code} !== 'REJECTED' }"
+                        enabled="{= ${status_code} !== 'APPROVED' &amp;&amp; ${status_code} !== 'REJECTED' &amp;&amp; ${status_code} !== 'SENT_BACK' }"
                         press=".onSendBack" />
                     <Button
                         text="{i18n>rejectButton}"

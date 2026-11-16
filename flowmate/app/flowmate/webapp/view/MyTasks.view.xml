@@ -231,7 +231,7 @@
                             <Button
                                 text="{i18n>sendBackButton}"
                                 visible="{= !${taskView>/teamMode} }"
-                                enabled="{= ${status_code} !== 'APPROVED' &amp;&amp; ${status_code} !== 'REJECTED' }" 
+                                enabled="{= ${status_code} !== 'APPROVED' &amp;&amp; ${status_code} !== 'REJECTED' &amp;&amp; ${status_code} !== 'SENT_BACK' }"
                                 press=".onSendBack" />
                             <Button
                                 text="{i18n>rejectButton}"

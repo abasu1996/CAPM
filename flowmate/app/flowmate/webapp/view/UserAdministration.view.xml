@@ -171,9 +171,12 @@
                     <Label text="{i18n>departmentLabel}" />
                     <Input value="{userEdit>/department}" maxLength="100" />
                     <Label text="{i18n>roleLabel}" />
-                    <Select selectedKey="{userEdit>/role_code}" items="{path: '/Roles', filters: [{path: 'isActive', operator: 'EQ', value1: true}]}" forceSelection="false">
-                        <core:Item key="{code}" text="{name}" />
-                    </Select>
+                    <ComboBox
+                        selectedKey="{userEdit>/role_code}"
+                        items="{path: '/Roles', filters: [{path: 'isActive', operator: 'EQ', value1: true}]}"
+                    >
+                    <core:Item key="{code}" text="{name}" />
+                    </ComboBox>
                     <Label text="{i18n>userTypeLabel}" required="true" />
                     <Select selectedKey="{userEdit>/userType}" forceSelection="true">
                         <core:Item key="INTERNAL" text="{i18n>internalUserType}" />

@@ -3801,7 +3801,6 @@
 
                             <Label
                                 text="{i18n>costCentreLabel}"
-                                required="{= ${create>/isDirectNonPoReimbursement} &amp;&amp; ${create>/subProcessType_code} !== 'DIRECT_NON_PO_REIMB_LIAB' }"
                             />
                             <!-- <Input
                                 value="{create>/costCentre}"
@@ -3809,7 +3808,6 @@
                             /> -->
                             <Input
                                 value="{create>/costCentre}"
-                                required="{= ${create>/isDirectNonPoReimbursement} &amp;&amp; ${create>/subProcessType_code} !== 'DIRECT_NON_PO_REIMB_LIAB' }"
                                 placeholder="{i18n>selectCostCentrePlaceholder}"
                                 showValueHelp="true"
                                 showSuggestion="true"

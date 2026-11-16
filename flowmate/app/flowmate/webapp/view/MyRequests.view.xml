@@ -147,7 +147,7 @@
                             showRowCount="true"
                             enableAutoBinding="false"
                             beforeRebindTable=".onBeforeRebindRequestsTable"
-                            initiallyVisibleFields="referenceNumber,title,processor,reservedBy,processType_code,status_code,priority,department,dueDate">
+                            initiallyVisibleFields="referenceNumber,title,reservedBy,processType_code,status_code,priority,department,dueDate">
                             <Table
                                 id="requestsTable"
                                 class="flowmateTable"
@@ -170,12 +170,12 @@
                                         </customData>
                                         <Text text="{i18n>requestTitleLabel}" />
                                     </Column>
-                                    <Column>
+                                    <!-- <Column>
                                         <customData>
                                             <core:CustomData key="p13nData" value='\{"columnKey":"processor","leadingProperty":"processor","sortProperty":"processor","filterProperty":"processor"}' />
                                         </customData>
                                         <Text text="{i18n>processorLabel}" />
-                                    </Column>
+                                    </Column> -->
                                     <Column demandPopin="true" minScreenWidth="Tablet">
                                         <customData>
                                             <core:CustomData key="p13nData" value='\{"columnKey":"reservedBy","leadingProperty":"reservedBy","sortProperty":"reservedBy","filterProperty":"reservedBy"}' />
@@ -235,7 +235,7 @@
                                             <ObjectIdentifier
                                                 title="{= ${title} || ${referenceNumber} }"
                                                 text="{requester}" />
-                                            <Text text="{processor}" />
+                                            <!-- <Text text="{processor}" /> -->
                                             <ObjectStatus
                                                 text="{= ${reservedBy} || ${i18n>unreservedLabel} }"
                                                 state="{= ${reservedBy} ? 'Success' : 'Information' }" />
@@ -500,18 +500,23 @@
                                         suggest=".onTeamSuggest"
                                         suggestionItemSelected=".onRequestTeamSuggestionSelected"
                                         liveChange=".onRequestTeamLiveChange"
-                                        enabled="{= !!${reservedByUser_ID} &amp;&amp; ${reservedByUser_ID} === ${requestAccess>/currentUserId} &amp;&amp; ${status_code} !== 'COMPLETED' &amp;&amp; ${status_code} !== 'REJECTED' &amp;&amp; ${status_code} !== 'PENDING_APPROVAL' }"
+                                        enabled="false"
                                         valueHelpRequest=".onRequestTeamValueHelpRequest"
                                         suggestionItems="{/Teams}">
                                         <suggestionItems>
                                             <core:ListItem key="{ID}" text="{name}" additionalText="{teamCode}" />
                                         </suggestionItems>
                                     </Input>
-                                    <Button
+                                    <!-- <Button
                                         class="sapUiTinyMarginBegin"
                                         icon="sap-icon://save"
                                         enabled="{= !!${reservedByUser_ID} &amp;&amp; ${reservedByUser_ID} === ${requestAccess>/currentUserId} &amp;&amp; ${status_code} !== 'COMPLETED' &amp;&amp; ${status_code} !== 'REJECTED' &amp;&amp; ${status_code} !== 'PENDING_APPROVAL' }"
                                         tooltip="{i18n>saveTeamButton}"
+                                        press=".onSaveRequestTeam" /> -->
+                                    <Button
+                                        class="sapUiTinyMarginBegin"
+                                        icon="sap-icon://save"
+                                        enabled="false"
                                         press=".onSaveRequestTeam" />
                                 </HBox>
                             </VBox>
@@ -2593,7 +2598,7 @@
                                                 icon="sap-icon://delete"
                                                 text="{i18n>deleteSelectedButton}"
                                                 type="Reject"
-                                                enabled="{requestEdit>/editable}"
+                                                enabled="{requestEdit>/attachmentUploadAllowed}"
                                                 press=".onDeleteSelectedAttachments" />
                                         </OverflowToolbar>
                                         <List
@@ -2625,7 +2630,7 @@
                                             id="requestAttachmentsTable"
                                             class="flowmateTable"
                                             noDataText="{i18n>noAttachmentsText}"
-                                            mode="MultiSelect"
+                                            mode="{= ${requestEdit>/attachmentUploadAllowed} ? 'MultiSelect' : 'None' }"
                                             items="{attachments}">
                                             <columns>
                                                 <Column><Text text="{i18n>referenceNumberLabel}" /></Column>
@@ -2657,7 +2662,7 @@
                                                             <Button
                                                                 icon="sap-icon://delete"
                                                                 type="Transparent"
-                                                                enabled="{requestEdit>/editable}"
+                                                                enabled="{requestEdit>/attachmentUploadAllowed}"
                                                                 tooltip="{i18n>deleteAttachmentButton}"
                                                                 press=".onDeleteAttachment" />
                                                         </HBox>
@@ -2835,7 +2840,7 @@
                                 press=".onApproveRequestTask" />
                             <Button
                                 text="{i18n>sendBackButton}"
-                                enabled="{= ${status_code} !== 'APPROVED' &amp;&amp; ${status_code} !== 'REJECTED'  &amp;&amp; (!!${request/reservedBy} || !!${request/reservedByUser_ID}) }"
+                                enabled="{= ${status_code} !== 'APPROVED' &amp;&amp; ${status_code} !== 'REJECTED' &amp;&amp; ${status_code} !== 'SENT_BACK' &amp;&amp; (!!${request/reservedBy} || !!${request/reservedByUser_ID}) }"
                                 press=".onSendBackRequestTask" />
                             <Button
                                 text="{i18n>rejectButton}"

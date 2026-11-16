@@ -174,7 +174,6 @@ const DIRECT_NON_PO_REIMBURSEMENT_FIELDS = {
         "employeeVendorName",
         "invoiceDate",
         "invoiceNumber",
-        "costCentre",
         "totalValue"
     ],
     optional: [
@@ -184,20 +183,18 @@ const DIRECT_NON_PO_REIMBURSEMENT_FIELDS = {
         "ofnReference",
         "siteId",
         "siteName",
+        "costCentre",
         "remarks"
     ]
 };
 const DIRECT_NON_PO_REIMB_LIAB_FIELDS = {
     required: DIRECT_NON_PO_REIMBURSEMENT_FIELDS.required
         .filter((sField) => sField !== "costCentre"),
-    optional: [
-        ...DIRECT_NON_PO_REIMBURSEMENT_FIELDS.optional,
-        "costCentre"
-    ]
+    optional: DIRECT_NON_PO_REIMBURSEMENT_FIELDS.optional
 };
   const DIRECT_OTHER_PAYMENTS_REIMB_FIELDS = {
     required: DIRECT_NON_PO_REIMBURSEMENT_FIELDS.required
-      .filter((sField) => !["employeeVendorCode", "employeeVendorName"].includes(sField))
+      .filter((sField) => !["employeeVendorCode", "employeeVendorName", "costCentre"].includes(sField))
       .concat("otherPaymentType_code"),
     optional: [
       ...DIRECT_NON_PO_REIMBURSEMENT_FIELDS.optional,
@@ -207,7 +204,7 @@ const DIRECT_NON_PO_REIMB_LIAB_FIELDS = {
   };
   const DIRECT_WATER_TOUCH_FUEL_OTHER_FIELDS = {
     required: DIRECT_NON_PO_REIMBURSEMENT_FIELDS.required
-      .filter((sField) => !["employeeVendorCode", "employeeVendorName"].includes(sField))
+      .filter((sField) => !["employeeVendorCode", "employeeVendorName", "costCentre"].includes(sField))
       .concat("utilityPaymentType_code"),
     optional: [
       ...DIRECT_NON_PO_REIMBURSEMENT_FIELDS.optional,
@@ -618,9 +615,22 @@ const BPA_WORKFLOW_PATH = "/workflow/rest/v1/workflow-instances";
 const BPA_EMAIL_DEFINITION_ID = "ap11.arize-qas-9339ozek.emailprocess.emailProcess";
 const BPA_TASK_ASSIGNMENT_DEFINITION_ID = "ap11.arize-qas-9339ozek.taskassignmentnotificationprocess.taskAssignmentNotificationProcess";
 const BPA_REQUEST_STATUS_DEFINITION_ID = "ap11.arize-qas-9339ozek.requeststatusnotificationprocessi2p.requestStatusNotificationProcess";
+const BPA_SLA_BREACH_DEFINITION_ID = "ap11.arize-qas-9339ozek.slabreachnotificationprocess.sLABreachNotificationProcess";
+const BPA_APPROVAL_DEFINITION_ID = "ap11.arize-qas-9339ozek.approvalnotificationprocess.approvalNotificationProcess";
 const REQUEST_FINAL_STATUS_LABELS = {
   [PROCESS_STATUS.COMPLETED]: "Completed",
   [PROCESS_STATUS.REJECTED]: "Rejected"
+};
+
+const TASK_NOTIFICATION_TYPE = Object.freeze({
+  ASSIGNED: "ASSIGNED",
+  REMINDER: "REMINDER",
+  SENT_BACK: "SENT_BACK"
+});
+const TASK_NOTIFICATION_SUBJECT_PREFIX = {
+  ASSIGNED: "Task Assigned: ",
+  REMINDER: "Reminder - Task Pending: ",
+  SENT_BACK: "Task Sent Back: "
 };
 module.exports = class FlowmateService extends cds.ApplicationService {
   async init() {
@@ -2755,6 +2765,10 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         return req.reject(404, `Task ${taskId} was not found`);
       }
 
+      if (task.status_code === TASK_STATUS.SENT_BACK) {
+        return req.reject(409, "This task has already been sent back and cannot be sent back again");
+      }
+
       await this._rejectIfTaskAssignedToAnotherUser(req, task, Users);
 
       const request = await this._getRequest(req, task.request_ID);
@@ -2814,7 +2828,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         })
       );
 
-      await this._createTask(req, task.request_ID, sendBackStep, { request, assignToUser: oAssignee });
+      await this._createTask(req, task.request_ID, sendBackStep, { request, assignToUser: oAssignee, notificationType: TASK_NOTIFICATION_TYPE.SENT_BACK });
       const oDeadline = await this._calculateSlaDeadline(req, request.subProcessType_code, sendBackStep.slaDays);
 
       await cds.tx(req).run(
@@ -3155,14 +3169,14 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         remarks: `Request team assigned: ${oTeam.name}`
       });
 
-      if (request.processorTeam_ID !== teamId) {
-        await this._notifyTeamAssignment(req, {
-          assignmentType: "PROCESS",
-          request: { ...request, ...oPayload },
-          teamId,
-          teamName: oTeam.name
-        });
-      }
+      // if (request.processorTeam_ID !== teamId) {
+      //   await this._notifyTeamAssignment(req, {
+      //     assignmentType: "PROCESS",
+      //     request: { ...request, ...oPayload },
+      //     teamId,
+      //     teamName: oTeam.name
+      //   });
+      // }
 
       return true;
     });
@@ -3252,12 +3266,12 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         remarks: `Request released from ${request.processorTeamName || "its previous team"} to ${oTeam.name || oTeam.teamCode}; it is available for reservation by that team`
       });
 
-      await this._notifyTeamAssignment(req, {
-        assignmentType: "PROCESS",
-        request: { ...request, ...oReleaseSnapshot },
-        teamId: oTeam.ID,
-        teamName: oTeam.name || oTeam.teamCode
-      });
+      // await this._notifyTeamAssignment(req, {
+      //   assignmentType: "PROCESS",
+      //   request: { ...request, ...oReleaseSnapshot },
+      //   teamId: oTeam.ID,
+      //   teamName: oTeam.name || oTeam.teamCode
+      // });
 
       return true;
     });
@@ -3472,7 +3486,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       const iRecipientCount = await this._notifyTaskAssignment(req, {
         task: oTask,
         failWhenUnassigned: true,
-        recipientScope: "PROCESSOR"
+        recipientScope: "PROCESSOR",
+        notificationType: TASK_NOTIFICATION_TYPE.REMINDER
       });
 
       return { recipientCount: iRecipientCount };
@@ -3490,7 +3505,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       const iRecipientCount = await this._notifyTaskAssignment(req, {
         task: oTask,
         failWhenUnassigned: true,
-        recipientScope: "TEAM"
+        recipientScope: "TEAM",
+        notificationType: TASK_NOTIFICATION_TYPE.REMINDER
       });
 
       return { recipientCount: iRecipientCount };
@@ -5534,13 +5550,30 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       return req.reject(403, "The integration client can only change attachments for requests it created");
     }
 
+    const oReservationUser = await this._currentReservationUser(req);
+    const sCurrentUserId = oReservationUser.user?.ID;
+    const oActiveTask = sCurrentUserId
+      ? await cds.tx(req).run(
+        SELECT.one.from(this._dbProcessTasksEntity())
+          .columns("ID")
+          .where({
+            request_ID: requestId,
+            processorUser_ID: sCurrentUserId,
+            status_code: { in: [TASK_STATUS.OPEN, TASK_STATUS.SENT_BACK] }
+          })
+      )
+      : null;
+
+    if (!oActiveTask) {
+      return req.reject(403, "An open or sent back task assigned to you is required to change attachments");
+    }
+
     if (upload) {
       // A user who can see the request may add an attachment.  The second
       // upload step may only fill metadata created by that same user.
       if (attachmentId && (!attachment || attachment.createdBy !== req.user?.id)) {
         return req.reject(403, "You can only upload content for an attachment you created");
       }
-      const oReservationUser = await this._currentReservationUser(req);
       const aDelegatorIds = await this._activeDelegatorIds(req, oReservationUser.user.ID);
       const qVisibleRequest = SELECT.one.from(this.entities.ProcessRequests).columns("ID").where({ ID: requestId });
       this._applyVisibleRequestsWhere(qVisibleRequest, oReservationUser, aDelegatorIds);
@@ -5552,7 +5585,6 @@ module.exports = class FlowmateService extends cds.ApplicationService {
 
     // The requester must be able to finish the metadata + binary upload while
     // a newly created request is still unreserved.
-    const oReservationUser = await this._currentReservationUser(req);
     if (request.requesterUser_ID === oReservationUser.user.ID) return;
 
     await this._rejectIfRequestReservedByAnotherUser(req, request);
@@ -7124,14 +7156,14 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
     }
   }
 
-    if (request.processorTeam_ID && !bPendingUac) {
-      await this._notifyTeamAssignment(req, {
-        assignmentType: "PROCESS",
-        request,
-        teamId: request.processorTeam_ID,
-        teamName: request.processorTeamName
-      });
-    }
+    // if (request.processorTeam_ID && !bPendingUac) {
+    //   await this._notifyTeamAssignment(req, {
+    //     assignmentType: "PROCESS",
+    //     request,
+    //     teamId: request.processorTeam_ID,
+    //     teamName: request.processorTeamName
+    //   });
+    // }
 
     await this._ensureInitialGuidedTask(req, request.ID, request, {
       updateRequest: true,
@@ -7515,6 +7547,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
       await this._syncTaskTeamMembersFromTeam(req, sTaskId, oTaskOwnership.processorTeam_ID);
       await this._notifyTeamAssignment(req, {
         assignmentType: "TASK",
+        notificationType: options.notificationType,
         request,
         task: {
           ID: sTaskId,
@@ -7529,6 +7562,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
       });
     } else if (oTaskOwnership.processorEmail || oTaskOwnership.processorUser_ID || oTaskOwnership.assignedUser_ID) {
       await this._notifyTaskAssignment(req, {
+        notificationType: options.notificationType,
         task: {
           ID: sTaskId,
           referenceNumber: sReferenceNumber,
@@ -7742,15 +7776,15 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
       notificationsFailed: 0,
       notificationsSkipped: 0
     };
-
-    for (const oRequest of aRequests) {
-      await this._processSlaTarget(req, {
-        targetType: "PROCESS",
-        target: oRequest,
-        request: oRequest,
-        dueDate: oRequest.slaDueAt || oRequest.dueDate
-      }, oResult);
-    }
+     // Request-level SLA breach notifications are not required; only task breaches are notified.
+    // for (const oRequest of aRequests) {
+    //   await this._processSlaTarget(req, {
+    //     targetType: "PROCESS",
+    //     target: oRequest,
+    //     request: oRequest,
+    //     dueDate: oRequest.slaDueAt || oRequest.dueDate
+    //   }, oResult);
+    // }
 
     for (const oTask of aTasks) {
       await this._processSlaTarget(req, {
@@ -7798,15 +7832,26 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
         continue;
       }
 
+      // try {
+      //   await this._startBpaEmailWorkflow(req, {
+      //     assignment: {
+      //       assignmentType: slaTarget.targetType,
+      //       task: slaTarget.targetType === "TASK" ? slaTarget.target : null,
+      //       teamName: slaTarget.target.processorTeamName || null
+      //     },
+      //     request: slaTarget.request,
+      //     recipient: oRecipient
+      //   });
+      //   await this._completeSlaNotification(req, sNotificationKey, "SENT");
+      //   result.notificationsSent += 1;
+      // } catch (error) {
+      //   await this._completeSlaNotification(req, sNotificationKey, "FAILED", error.message);
+      //   result.notificationsFailed += 1;
+      // }
       try {
-        await this._startBpaEmailWorkflow(req, {
-          assignment: {
-            assignmentType: slaTarget.targetType,
-            task: slaTarget.targetType === "TASK" ? slaTarget.target : null,
-            teamName: slaTarget.target.processorTeamName || null
-          },
-          request: slaTarget.request,
-          recipient: oRecipient
+        await this._startBpaSlaBreachWorkflow(req, {
+          slaTarget,
+          recipients: [oRecipient]
         });
         await this._completeSlaNotification(req, sNotificationKey, "SENT");
         result.notificationsSent += 1;
@@ -7933,7 +7978,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
 
   async _notifyTeamAssignment(req, assignment) {
     if (assignment.assignmentType === "TASK") {
-      return this._notifyTaskAssignment(req, { task: assignment.task });
+      return this._notifyTaskAssignment(req, { task: assignment.task, notificationType: assignment.notificationType});
     }
 
     const oLog = cds.log("team-notifications");
@@ -7995,7 +8040,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
     }
   }
 
-  async _notifyTaskAssignment(req, { task, failWhenUnassigned = false, recipientScope = "AUTO" }) {
+  async _notifyTaskAssignment(req, { task, failWhenUnassigned = false, recipientScope = "AUTO", notificationType = TASK_NOTIFICATION_TYPE.ASSIGNED }) {
     const oLog = cds.log("task-assignment-notifications");
 
     try {
@@ -8077,11 +8122,18 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
         return 0;
       }
 
-      await this._startBpaTaskAssignmentWorkflow(req, {
-        task,
-        request: oRequest,
-        recipients: aResolvedRecipients
-      });
+      // await this._startBpaTaskAssignmentWorkflow(req, {
+      //   task,
+      //   request: oRequest,
+      //   recipients: aResolvedRecipients
+      // });
+      const oWorkflowInput = { task, request: oRequest, recipients: aResolvedRecipients, notificationType };
+
+      if (task.isLoaApproval) {
+        await this._startBpaApprovalWorkflow(req, oWorkflowInput);
+      } else {
+        await this._startBpaTaskAssignmentWorkflow(req, oWorkflowInput);
+      }
 
       if (bNotifyTeam) {
         await cds.tx(req).run(
@@ -8102,7 +8154,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
     }
   }
 
-  async _startBpaTaskAssignmentWorkflow(req, { task, request, recipients }) {
+  async _startBpaTaskAssignmentWorkflow(req, { task, request, recipients, notificationType }) {
     const sJwt = this._requestJwt(req);
     const bUseUserDestination = this._hasBusinessUserJwt(req, sJwt);
     const sDestinationName = bUseUserDestination ? BPA_USER_DESTINATION : BPA_TECHNICAL_DESTINATION;
@@ -8110,23 +8162,26 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
     const sAssigneeName = recipients.length === 1
       ? recipients[0].displayName
       : task.processorTeamName || recipients.map((oRecipient) => oRecipient.displayName).join(", ");
+    const sNotificationPrefix = TASK_NOTIFICATION_SUBJECT_PREFIX[notificationType]
+      || TASK_NOTIFICATION_SUBJECT_PREFIX.ASSIGNED;
     const oPayload = {
       definitionId: BPA_TASK_ASSIGNMENT_DEFINITION_ID,
       context: {
-        taskId: task.ID || "",
+        notificationType: sNotificationPrefix,
+        taskId: task.referenceNumber || task.ID || "",
         taskTitle: task.taskName || "",
         assigneeEmail: aEmails,
         assigneeName: sAssigneeName || "",
         taskUrl: this._assignmentUrl(req, request?.ID || task.request_ID, task.ID),
         assignedDate: this._now(),
         requesterName: request?.requester || "",
-        requestId: request?.ID || task.request_ID || "",
+        requestId: request?.referenceNumber || request?.ID || task.request_ID || "",
         processorTeam: task.processorTeamName || "",
         processType: request?.processType_code || "",
         subProcessType: request?.subProcessType_code || ""
       }
     };
-    const sSubject = `Flowmate task assigned: ${task.taskName || task.referenceNumber || task.ID}`;
+    const sSubject = `Flowmate - ${sNotificationPrefix}${task.taskName || task.referenceNumber || task.ID}`;
 
     try {
       await executeHttpRequest(
@@ -8164,6 +8219,161 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
       }
       throw error;
     }
+  }
+   async _startBpaApprovalWorkflow(req, { task, request, recipients}) {
+    const sJwt = this._requestJwt(req);
+    const bUseUserDestination = this._hasBusinessUserJwt(req, sJwt);
+    const sDestinationName = bUseUserDestination ? BPA_USER_DESTINATION : BPA_TECHNICAL_DESTINATION;
+    const aEmails = recipients.map((oRecipient) => oRecipient.email);
+    const sApproverName = recipients.length === 1
+      ? recipients[0].displayName
+      : recipients.map((oRecipient) => oRecipient.displayName).join(", ");
+    const sRequestId = request?.ID || task.request_ID || null;
+    const oPayload = {
+      definitionId: BPA_APPROVAL_DEFINITION_ID,
+      context: {
+        email: aEmails,
+        taskUrl: this._assignmentUrl(req, sRequestId, task.ID),
+        asigneeName: sApproverName || "",
+        taskId: task.referenceNumber || task.ID || "",
+        taskTitle: task.taskName || "LoA Approval",
+        requestId: request?.referenceNumber || sRequestId || "",
+        processType: request?.processType_code || "",
+        subprocessType: request?.subProcessType_code || "",
+        requester: request?.requester || ""
+      }
+    };
+    const sSubject = `Flowmate approval requested: ${request?.referenceNumber || sRequestId || task.ID}`;
+
+    try {
+      await executeHttpRequest(
+        {
+          destinationName: sDestinationName,
+          ...(bUseUserDestination ? { jwt: sJwt } : {})
+        },
+        {
+          method: "POST",
+          url: BPA_WORKFLOW_PATH,
+          data: oPayload,
+          headers: { "content-type": "application/json" }
+        }
+      );
+
+      for (const sEmail of aEmails) {
+        await this._recordTeamNotification(req, {
+          requestId: sRequestId,
+          recipient: sEmail,
+          subject: sSubject,
+          status: "SENT",
+          interfaceSystem: "BPA_APPROVAL_WORKFLOW"
+        });
+      }
+    } catch (error) {
+      for (const sEmail of aEmails) {
+        await this._recordTeamNotification(req, {
+          requestId: sRequestId,
+          recipient: sEmail,
+          subject: sSubject,
+          status: "FAILED",
+          errorMessage: error.message,
+          interfaceSystem: "BPA_APPROVAL_WORKFLOW"
+        });
+      }
+      throw error;
+    }
+  }
+  async _startBpaSlaBreachWorkflow(req, { slaTarget, recipients }) {
+    const { target: task, request, dueDate } = slaTarget;
+    const sRequestId = request?.ID || task.request_ID || null;
+    const sTaskTitle = task.taskName || task.referenceNumber || task.ID;
+    const aEmails = recipients.map((oRecipient) => oRecipient.email);
+    const sAssigneeName = recipients.length === 1
+      ? recipients[0].displayName
+      : task.processorTeamName || recipients.map((oRecipient) => oRecipient.displayName).join(", ");
+    const sJwt = this._requestJwt(req);
+    const bUseUserDestination = this._hasBusinessUserJwt(req, sJwt);
+    const sDestinationName = bUseUserDestination ? BPA_USER_DESTINATION : BPA_TECHNICAL_DESTINATION;
+    const oPayload = {
+      definitionId: BPA_SLA_BREACH_DEFINITION_ID,
+      context: {
+        taskId: task.referenceNumber || task.ID || "",
+        taskTitle: sTaskTitle || "",
+        assigneeEmail: aEmails,
+        assigneeName: sAssigneeName || "",
+        taskUrl: this._assignmentUrl(req, sRequestId, task.ID),
+        slaDueDate: this._formatSlaDueDate(dueDate),
+        breachDuration: this._formatBreachDuration(dueDate)
+      }
+    };
+    const sSubject = `Flowmate SLA breached: ${sTaskTitle}`;
+
+    try {
+      await executeHttpRequest(
+        {
+          destinationName: sDestinationName,
+          ...(bUseUserDestination ? { jwt: sJwt } : {})
+        },
+        {
+          method: "POST",
+          url: BPA_WORKFLOW_PATH,
+          data: oPayload,
+          headers: { "content-type": "application/json" }
+        }
+      );
+
+      for (const sEmail of aEmails) {
+        await this._recordTeamNotification(req, {
+          requestId: sRequestId,
+          recipient: sEmail,
+          subject: sSubject,
+          status: "SENT",
+          interfaceSystem: "BPA_SLA_BREACH_WORKFLOW"
+        });
+      }
+    } catch (error) {
+      for (const sEmail of aEmails) {
+        await this._recordTeamNotification(req, {
+          requestId: sRequestId,
+          recipient: sEmail,
+          subject: sSubject,
+          status: "FAILED",
+          errorMessage: error.message,
+          interfaceSystem: "BPA_SLA_BREACH_WORKFLOW"
+        });
+      }
+      throw error;
+    }
+  }
+  _formatSlaDueDate(dueDate) {
+    if (!dueDate) {
+      return "";
+    }
+    const sValue = String(dueDate);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(sValue)) {
+      return sValue;
+    }
+    const oDate = new Date(sValue);
+    return Number.isNaN(oDate.getTime()) ? sValue : oDate.toISOString();
+  }
+
+  _formatBreachDuration(dueDate, iNow = Date.now()) {
+    const iDue = Date.parse(dueDate);
+    if (!Number.isFinite(iDue)) {
+      return "";
+    }
+    const iMinutes = Math.max(0, Math.floor((iNow - iDue) / 60000));
+    const iDays = Math.floor(iMinutes / 1440);
+    const iHours = Math.floor((iMinutes % 1440) / 60);
+    const iMins = iMinutes % 60;
+    const fnPlural = (iCount, sUnit) => `${iCount} ${sUnit}${iCount === 1 ? "" : "s"}`;
+
+    if (iDays > 0) {
+      return iHours ? `${fnPlural(iDays, "day")} ${fnPlural(iHours, "hour")}` : fnPlural(iDays, "day");
+    }
+    if (iHours > 0) {
+      return iMins ? `${fnPlural(iHours, "hour")} ${fnPlural(iMins, "minute")}` : fnPlural(iHours, "hour");
+    }
+    return iMins > 0 ? fnPlural(iMins, "minute") : "less than a minute";
   }
     async _notifyRequestFinalStatus(req, requestId, remarks = "") {
     const oLog = cds.log("request-status-notifications");

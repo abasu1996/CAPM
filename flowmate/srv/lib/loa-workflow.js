@@ -417,10 +417,10 @@ module.exports = (amountSources) => ({
     await tx.run(UPDATE(this.entities.ProcessRequests, request.ID).set(changes));
     if (approved && next) {
       await this._createTask(req, request.ID, next, { request: { ...request, ...changes }, skipIfExistingStep: true });
-      if (request.loaBeforeProcessing && request.processorTeam_ID) {
-        await this._notifyTeamAssignment(req, { assignmentType: "PROCESS", request: { ...request, ...changes },
-          teamId: request.processorTeam_ID, teamName: request.processorTeamName });
-      }
+      // if (request.loaBeforeProcessing && request.processorTeam_ID) {
+      //   await this._notifyTeamAssignment(req, { assignmentType: "PROCESS", request: { ...request, ...changes },
+      //     teamId: request.processorTeam_ID, teamName: request.processorTeamName });
+      // }
     }
     return changes.status_code;
   }

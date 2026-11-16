@@ -17,9 +17,12 @@ sap.ui.define([
     "sap/m/ComboBox",
     "sap/ui/core/ListItem",
     "sap/m/Label",
-    "sap/m/Input"
+    "sap/m/Input",
+    "sap/m/TableSelectDialog",
+    "sap/m/Column",
+    "sap/m/ColumnListItem"
 ], (BaseController, fLibrary, Button, Dialog, MessageBox, MessageToast, Select, SelectDialog, StandardListItem, Text, Item, Sorter, Filter, FilterOperator, JSONModel, ComboBox,
-    ListItem, Label, Input) => {
+    ListItem, Label, Input, TableSelectDialog, Column, ColumnListItem) => {
     "use strict";
     const GFA_CONFIRMATION_STEP_NO = 2;
     const PAYMENT_COMPLETION_STEP_NO = 6;    
@@ -2199,6 +2202,10 @@ async onBudgetCheckConfirm() {
 
             oEvent.getSource().clear();
 
+            if (!this.getView().getModel("requestEdit").getProperty("/attachmentUploadAllowed")) {
+                return;
+            }
+
             if (!this._validateAttachmentFiles(aFiles)) {
                 return;
             }
@@ -2463,6 +2470,10 @@ async onBudgetCheckConfirm() {
         async onDeleteAttachment(oEvent) {
             oEvent.cancelBubble?.();
 
+            if (!this.getView().getModel("requestEdit").getProperty("/attachmentUploadAllowed")) {
+                return;
+            }
+
             const oContext = oEvent.getSource().getBindingContext();
             const sAttachmentId = oContext && oContext.getProperty("ID");
 
@@ -2490,6 +2501,10 @@ async onBudgetCheckConfirm() {
         },
 
         async onDeleteSelectedAttachments() {
+            if (!this.getView().getModel("requestEdit").getProperty("/attachmentUploadAllowed")) {
+                return;
+            }
+
             const oTable = this.byId("requestAttachmentsTable");
             const aAttachmentIds = oTable.getSelectedContexts().map((oContext) => oContext.getProperty("ID"));
 
@@ -2705,8 +2720,9 @@ async onBudgetCheckConfirm() {
                         );
                         this.getView().getModel("requestEdit").setProperty(
                             "/attachmentUploadAllowed",
-                            Boolean(oRequest && !["COMPLETED", "REJECTED"].includes(oRequest.status_code))
+                            false
                         );
+                        void this._updateAttachmentUploadAllowed(sRequestId);
                         this.getView().getModel("processorEdit").setProperty(
                             "/requestProcessorUser_ID",
                             oRequest?.processorUser_ID || ""
@@ -3374,12 +3390,20 @@ async onBudgetCheckConfirm() {
             this._refreshSectionTable("requestEmailsTable");
         },
 
-        _refreshAllRequestSections() {
+        async _refreshAllRequestSections() {
             this._refreshRequestHeader();
             this._refreshTaskSection();
             this._refreshPartySection();
             this._refreshAttachmentSection();
             this._refreshHistorySection();
+            await new Promise((resolve) => {
+            const oBinding = this.byId("requestObjectPage").getElementBinding();
+            if (!oBinding) { resolve(); return; }
+            oBinding.attachEventOnce("dataReceived", resolve);
+            oBinding.refresh(true);
+        });
+
+            await this._loadProcessFlow(this._sSelectedRequestId, null);
         },
 
         _refreshAfterTaskChange(iPreferredStepNo) {
@@ -3387,6 +3411,7 @@ async onBudgetCheckConfirm() {
             this._refreshTaskSection();
             this._refreshHistorySection();
             this._refreshProcessFlow(iPreferredStepNo);
+            void this._updateAttachmentUploadAllowed(this._sSelectedRequestId);
         },
 
         async _loadProcessFlow(sRequestId, oBoundRequest, iPreferredStepNo) {
@@ -3677,7 +3702,6 @@ async onBudgetCheckConfirm() {
                     filterSuggests: false,
                     maxSuggestionWidth: "28rem",
                     showValueHelp: true,
-                    valueHelpIconSrc: "sap-icon://slim-arrow-down",
                     // Typing clears the previous pick, then asks the backend (debounced)
                     liveChange: (oEvent) => {
                         sSelectedUserId = "";
@@ -3694,14 +3718,19 @@ async onBudgetCheckConfirm() {
                         sSelectedUserId = oItem?.getKey() || "";
                         oProcessorInput.setValue(oItem?.getText() || "");
                     },
-                    // Arrow icon: full list with its own backend search
+                    // Value help icon: table dialog (Name / Email) with its own backend search
                     valueHelpRequest: () => {
                         if (!oPickerDialog) {
-                            oPickerDialog = new SelectDialog({
-                                title: this.getText("sendBackProcessorLabel"),
+                            oPickerDialog = new TableSelectDialog({
+                                title: this.getText("selectProcessorTitle"),
+                                noDataText: this.getText("noUsersFoundText"),
                                 growing: true,
                                 growingThreshold: 50,
-                                noDataText: this.getText("noUsersFoundText"),
+                                rememberSelections: false,
+                                columns: [
+                                    new Column({ header: new Text({ text: this.getText("userNameLabel") }) }),
+                                    new Column({ header: new Text({ text: this.getText("emailLabel") }) })
+                                ],
                                 search: (oEvt) => {
                                     oEvt.getSource().getBinding("items")
                                         ?.filter(fnBuildFilters((oEvt.getParameter("value") || "").trim()));
@@ -3722,16 +3751,19 @@ async onBudgetCheckConfirm() {
                             this.getView().addDependent(oPickerDialog);
                         }
 
+                        // Rebind each time: path depends on the selected step (team members or all users)
                         oPickerDialog.unbindAggregation("items");
                         oPickerDialog.bindAggregation("items", {
                             path: sUserPath(),
                             filters: fnBuildFilters(""),
                             sorter: new Sorter("displayName"),
                             templateShareable: false,
-                            template: new StandardListItem({
-                                title: "{displayName}",
-                                description: "{email}",
-                                type: "Active"
+                            template: new ColumnListItem({
+                                type: "Active",
+                                cells: [
+                                    new Text({ text: "{displayName}" }),
+                                    new Text({ text: "{email}" })
+                                ]
                             })
                         });
                         oPickerDialog.open();
@@ -3826,6 +3858,44 @@ async onBudgetCheckConfirm() {
 
         _isRequestEditable(oRequest) {
             return this._canCurrentUserModifyRequest(oRequest);
+        },
+
+        async _updateAttachmentUploadAllowed(sRequestId) {
+            const oRequestEditModel = this.getView().getModel("requestEdit");
+            const sCurrentUserId = this._sCurrentReservationUserId;
+            const oRequest = this.byId("requestObjectPage")?.getBindingContext()?.getObject();
+
+            oRequestEditModel.setProperty("/attachmentUploadAllowed", false);
+
+            if (!sRequestId || !sCurrentUserId || !this._isRequestEditable(oRequest)
+                || ["COMPLETED", "REJECTED"].includes(oRequest?.status_code)) {
+                return;
+            }
+
+            try {
+                const aTasks = await this._readList("/RequestDetailTasks", {
+                    filters: [new Filter({
+                        filters: [
+                            new Filter("request_ID", FilterOperator.EQ, sRequestId),
+                            new Filter("processorUser_ID", FilterOperator.EQ, sCurrentUserId),
+                            new Filter({
+                                filters: [
+                                    new Filter("status_code", FilterOperator.EQ, "OPEN"),
+                                    new Filter("status_code", FilterOperator.EQ, "SENT_BACK")
+                                ],
+                                and: false
+                            })
+                        ],
+                        and: true
+                    })]
+                });
+
+                if (this._sSelectedRequestId === sRequestId) {
+                    oRequestEditModel.setProperty("/attachmentUploadAllowed", aTasks.length > 0);
+                }
+            } catch (oError) {
+                // Keep attachment changes disabled when task access cannot be verified.
+            }
         },
 
         _canCurrentUserModifyRequest(oRequest) {

@@ -83,6 +83,7 @@ sap.ui.define([
             const oEditUser = {
                 ...this._emptyUser(),
                 ...oUser,
+                manager_ID: oUser.manager_ID || oUser.manager?.ID || "",
                 managerName: oUser.manager?.displayName || "",
                 role_code: oUser.role_code || "",
                 userType: oUser.userType || "INTERNAL"
@@ -103,6 +104,14 @@ sap.ui.define([
                 }
 
                 oEditUser.teamIds = aMemberships.map((oMembershipItem) => oMembershipItem.team_ID);
+
+                if (oEditUser.manager_ID && !oEditUser.managerName) {
+                    const [oManager] = await this._readEntries("/Users", {
+                        filters: [new Filter("ID", FilterOperator.EQ, oEditUser.manager_ID)]
+                    });
+
+                    oEditUser.managerName = oManager?.displayName || oManager?.email || "";
+                }
             } catch (oError) {
                 MessageToast.show(this._getErrorMessage(oError));
             } finally {
