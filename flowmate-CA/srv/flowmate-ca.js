@@ -3218,7 +3218,8 @@ module.exports = class FlowmateCAService extends cds.ApplicationService {
     };
 
     await tx.run(INSERT.into(this.db.CATasks).entries(task));
-    await this._pauseStepSla(tx, request.ID, step.stepNo, user);
+    // Add Task SLA pause disabled:
+    // await this._pauseStepSla(tx, request.ID, step.stepNo, user);
     await this._notifyTaskAssignment(tx, task);
     await tx.run(UPDATE(this.db.RequestStepInstances).set({
       status: "OPEN",
@@ -4368,12 +4369,13 @@ module.exports = class FlowmateCAService extends cds.ApplicationService {
       await this._notifyTaskAssignment(tx, { ...waitingTask, ...resumed });
       await this._writeHistory(tx, requestId, waitingTask.stepNo, "SLA_RESTARTED", { displayName: "SLA Monitor", email: null },
         TASK_STATUS.IN_PROGRESS, TASK_STATUS.OPEN, `${waitingTask.taskName}: Budget Check completed, a full SLA starts now`);
-      const addedTaskOpen = await tx.run(SELECT.one.from(this.db.CATasks).columns("ID").where({
-        request_ID: requestId, stepNo: waitingTask.stepNo, isAdditional: true, isSuperseded: false, status_code: TASK_STATUS.OPEN
-      }));
-      if (addedTaskOpen) {
-        await this._pauseStepSla(tx, requestId, waitingTask.stepNo);
-      }
+      // Add Task SLA pause disabled:
+      // const addedTaskOpen = await tx.run(SELECT.one.from(this.db.CATasks).columns("ID").where({
+      //   request_ID: requestId, stepNo: waitingTask.stepNo, isAdditional: true, isSuperseded: false, status_code: TASK_STATUS.OPEN
+      // }));
+      // if (addedTaskOpen) {
+      //   await this._pauseStepSla(tx, requestId, waitingTask.stepNo);
+      // }
     }
     if (waiting.length) {
       await this._refreshRequestSla(tx, requestId);
@@ -4696,7 +4698,8 @@ module.exports = class FlowmateCAService extends cds.ApplicationService {
     // stays as history (superseded below); an open one carries on and keeps the new task's SLA paused.
     const existing = stepTasks.filter((task) => !task.isAdditional);
     const closedAdditional = stepTasks.filter((task) => task.isAdditional && task.status_code !== TASK_STATUS.OPEN);
-    const additionalOpen = stepTasks.some((task) => task.isAdditional && task.status_code === TASK_STATUS.OPEN);
+    // Add Task SLA pause disabled:
+    // const additionalOpen = stepTasks.some((task) => task.isAdditional && task.status_code === TASK_STATUS.OPEN);
     // IN_PROGRESS: waiting on an added task (or a PO's Budget Check); it carries on as it is.
     if (existing.some((task) => [TASK_STATUS.OPEN, TASK_STATUS.IN_PROGRESS].includes(task.status_code))) {
       return;
@@ -4773,9 +4776,10 @@ module.exports = class FlowmateCAService extends cds.ApplicationService {
         await tx.run(INSERT.into(this.db.CATasks).entries(rework));
         await this._notifyTaskAssignment(tx, rework, notice);
       }
-      if (additionalOpen) {
-        await this._pauseStepSla(tx, requestId, step.stepNo);
-      }
+      // Add Task SLA pause disabled:
+      // if (additionalOpen) {
+      //   await this._pauseStepSla(tx, requestId, step.stepNo);
+      // }
       await this._refreshRequestSla(tx, requestId);
       return;
     }
@@ -4801,9 +4805,10 @@ module.exports = class FlowmateCAService extends cds.ApplicationService {
       ...sla
     };
     await tx.run(INSERT.into(this.db.CATasks).entries(task));
-    if (additionalOpen) {
-      await this._pauseStepSla(tx, requestId, step.stepNo);
-    }
+    // Add Task SLA pause disabled:
+    // if (additionalOpen) {
+    //   await this._pauseStepSla(tx, requestId, step.stepNo);
+    // }
     await this._refreshRequestSla(tx, requestId);
     // Step 1 is the requester's own step: they just submitted, so nobody is notified.
     if (step.stepNo > 1) {
