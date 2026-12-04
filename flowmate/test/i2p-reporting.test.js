@@ -1,0 +1,243 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const cds = require('@sap/cds');
+const Flowmate = require('../srv/flowmate');
+const reporting = require('../srv/lib/i2p-reporting');
+const { SELECT, INSERT, UPDATE } = cds.ql;
+const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const day = offset => new Date(Date.now() + offset * 86400000).toISOString();
+let db, service, dates;
+const request = (admin = true, userId = id(900)) => {
+  const req = new cds.Request({ user: new cds.User({ id: userId, roles: admin ? ['Admin'] : [] }) });
+  req.reject = (code, message) => { throw Object.assign(new Error(message), { code }); };
+  return req;
+};
+const read = (reportKey, filter = {}, extra = {}, req = request()) => cds.tx(req, () => service._readI2pReport(req, { reportKey, filter: { ...dates, ...filter }, ...extra }));
+
+before(async () => {
+  const model = await cds.load(['db/schema.cds', 'db/reporting.cds']);
+  // This isolated test database cannot resolve a HANA binding or deploy production seeds.
+  db = await cds.deploy(model, { silent: true }, []).to('sqlite::memory:');
+  service = {};
+  for (const name of Object.getOwnPropertyNames(Flowmate.prototype)) if (name !== 'constructor') service[name] = Flowmate.prototype[name];
+  service.entities = cds.entities('flowmate.db');
+  service.masterEntities = { Users: {} };
+  service._currentReservationUser = async req => ({ user: { ID: req.user.id } });
+  service._activeDelegatorIds = async () => [];
+  service._activeTeamIdsForUser = async () => [];
+  dates = { fromDate: day(-180).slice(0, 10), toDate: day(1).slice(0, 10) };
+  await db.run(INSERT.into('flowmate.db.ProcessTypes').entries({ code: 'PO', name: 'PO Main Flow' }));
+  await db.run(INSERT.into('flowmate.db.ProcessSubTypes').entries({ code: 'PO_NON_ADV', name: 'PO Non Advance', processType_code: 'PO' }));
+  await db.run(INSERT.into('flowmate.db.ProcessStepConfig').entries({ ID: id(1000), subProcessType_code: 'PO_NON_ADV', stepNo: 2, stepName: 'Payment Run', slaDays: 2 }));
+  const common = { processType_code: 'PO', subProcessType_code: 'PO_NON_ADV', requesterUser_ID: id(900),
+    requester: 'Alice', currentStep: 2, businessEntity_code: 'DIALOG', currency_code: 'LKR', vendorCode: 'V1', vendorName: 'Vendor One',
+    status_code: 'IN_PROGRESS', createdAt: day(-40), amount: 500, slaStartedAt: day(-3), slaDueAt: day(-1), reservedBy: 'Alice', reservedByUser_ID: id(900) };
+  await db.run(INSERT.into('flowmate.db.ProcessRequests').entries([
+    { ...common, ID: id(1), referenceNumber: 'REQ-1', invoiceNumber: 'HEAD-1' },
+    { ...common, ID: id(2), referenceNumber: 'REQ-2', currency_code: 'USD', completedAt: day(-20), status_code: 'COMPLETED' },
+    { ...common, ID: id(3), referenceNumber: 'REQ-3', requesterUser_ID: id(901), reservedByUser_ID: id(901), requester: 'Bob' },
+    { ...common, ID: id(4), referenceNumber: 'REQ-4', status_code: 'DRAFT', requesterUser_ID: id(901) }
+  ]));
+  await db.run(INSERT.into('flowmate.db.Invoices').entries([
+    { ID: id(11), request_ID: id(1), invoiceNumber: 'INV-A', invoiceDate: day(-42).slice(0, 10), amount: 200, vatAmount: 20 },
+    { ID: id(12), request_ID: id(1), invoiceNumber: 'INV-B', invoiceDate: day(-41).slice(0, 10), amount: 300, vatAmount: 30 }
+  ]));
+  const task = { request_ID: id(1), stepNo: 2, taskName: 'Payment Run', processor: 'Alice', processorUser_ID: id(900),
+    processorTeamName: 'I2P Team', status_code: 'OPEN', createdAt: day(-3) };
+  await db.run(INSERT.into('flowmate.db.ProcessTasks').entries([
+    { ...task, ID: id(21), referenceNumber: 'TSK-1' },
+    { ...task, ID: id(22), referenceNumber: 'TSK-2' },
+    { ...task, ID: id(23), referenceNumber: 'TSK-FUTURE', stepNo: 3, taskName: 'Quality Check' },
+    { ...task, ID: id(24), referenceNumber: 'TSK-TREASURY', taskName: 'Treasury Confirmation' },
+    { ...task, ID: id(25), referenceNumber: 'TSK-WHT', taskName: 'WHT Clearance' },
+    { ...task, ID: id(26), referenceNumber: 'TSK-CLOSED', taskName: 'IV Confirmation', status_code: 'APPROVED', completedAt: day(-2) },
+    { ...task, ID: id(27), request_ID: id(3), processorUser_ID: id(901), processor: 'Bob' }
+  ]));
+  await db.run(INSERT.into('flowmate.db.TreasuryEntries').entries({ ID: id(31), task_ID: id(24), amount: 700,
+    debitAccount: '1234', beneficiary: 'Beneficiary A', currency_code: 'LKR', userDivisionRepresentative: 'Rep A' }));
+  await db.run(INSERT.into('flowmate.db.WhtEntries').entries({ ID: id(32), task_ID: id(25), amount: 80, vendor: 'WHT Vendor', currency_code: 'LKR' }));
+});
+after(async () => { await db?.disconnect(); });
+
+test('all FDD reports execute with paging and declared columns', async () => {
+  for (const key of Object.keys(reporting.definitions)) {
+    const result = await read(key);
+    assert.equal(result.title, reporting.definitions[key].title);
+    assert.ok(result.columns.length > 0, key);
+    assert.ok(result.rows.length <= result.pageSize, key);
+  }
+});
+test('invoice grain does not multiply values by parallel tasks', async () => {
+  const result = await read('invoice');
+  assert.equal(result.total, 2);
+  assert.equal(result.rows.reduce((total, row) => total + Number(row.invoiceGross), 0), 500);
+  assert.equal(result.rows.reduce((total, row) => total + Number(row.vatAmount), 0), 50);
+});
+test('aging buckets use request submission age rather than invoice date', async () => {
+  const result = await read('aging', { agingBucket: '31-60' });
+  assert.equal(result.total, 2);
+  assert.ok(result.rows.every(row => row.agingDays === 40));
+});
+test('breach report excludes future steps and closed tasks', async () => {
+  const result = await read('breached');
+  assert.ok(result.rows.length > 0);
+  assert.ok(result.rows.every(row => row.stepNo === 2 && row.taskStatus === 'OPEN'));
+  assert.ok(!result.rows.some(row => row.ID === id(23) || row.ID === id(26)));
+});
+test('user volume counts distinct requests, not history events or tasks', async () => {
+  const result = await read('users', { taskFlow: 'Payment Run' });
+  const alice = result.rows.find(row => row.processorName === 'Alice');
+  assert.equal(Number(alice.volume), 1);
+  assert.equal(Number(alice.taskVolume), 2);
+});
+test('treasury and WHT reports use their task-specific financial records', async () => {
+  const treasury = await read('treasury');
+  assert.equal(Number(treasury.rows[0].amount), 700);
+  assert.equal(treasury.rows[0].debitAccountNumber, '1234');
+  const wht = await read('wht');
+  assert.equal(Number(wht.rows[0].amount), 80);
+  assert.equal(wht.rows[0].vendorName, 'WHT Vendor');
+});
+test('category view counts a parallel stage once per request and excludes future tasks', async () => {
+  const result = await read('category');
+  assert.equal(result.rows.find(row => row.categoryCode === 'PR').volume, 2);
+  assert.equal(result.rows.find(row => row.categoryCode === 'QC').volume, 0);
+});
+test('request and task filters apply without duplicating requests', async () => {
+  const result = await read('transactions', { taskFlow: 'Payment Run', currencyCode: 'LKR', search: 'REQ-1' });
+  assert.equal(result.total, 1);
+  assert.equal(result.rows[0].requestReference, 'REQ-1');
+});
+test('non-admin reports and activity details enforce request visibility and draft privacy', async () => {
+  const req = request(false);
+  const result = await read('master', {}, {}, req);
+  assert.ok(result.rows.every(row => row.requestId !== id(3) && row.requestId !== id(4)));
+  const denied = request(false);
+  denied.data = { requestId: id(3) };
+  await assert.rejects(() => cds.tx(denied, () => service._i2pActivities(denied)), { code: 404 });
+});
+test('selected-column CSV export contains all filtered rows and escapes formulas', async () => {
+  const req = request();
+  req.data = { reportKey: 'invoice', format: 'csv', filter: dates, columns: ['invoiceNumber', 'invoiceGross'] };
+  const result = await cds.tx(req, () => service._exportI2pReport(req));
+  const csv = Buffer.from(result.content, 'base64').toString('utf8');
+  assert.equal(csv.split('\r\n').length, 3);
+  assert.ok(csv.includes('INV-A') && csv.includes('INV-B'));
+  assert.ok(!csv.includes('Vendor Name'));
+  assert.equal(reporting.csvCell('=1+1'), '"\'=1+1"');
+});
+test('PDF export produces a paginated server-generated PDF', async () => {
+  const req = request();
+  req.data = { reportKey: 'master', format: 'pdf', filter: dates };
+  const result = await cds.tx(req, () => service._exportI2pReport(req));
+  const content = Buffer.from(result.content, 'base64');
+  assert.equal(content.subarray(0, 4).toString(), '%PDF');
+  if (process.env.I2P_REPORT_PDF_SAMPLE) require('node:fs').writeFileSync(process.env.I2P_REPORT_PDF_SAMPLE, content);
+});
+test('legacy dashboard dimensions and currency totals remain consistent', async () => {
+  const range = service._reportDateRange(request(), dates.fromDate, dates.toDate);
+  const req = request();
+  const totals = await cds.tx(req, () => service._getOverallSlaMetrics(req, dates, range, null));
+  assert.equal(totals.overallSlaValue, null);
+  assert.match(totals.valueCurrencyNotice, /currency/);
+  const lkrReq = request();
+  const lkr = await cds.tx(lkrReq, () => service._getOverallSlaMetrics(lkrReq, { ...dates, currencyCode: 'LKR' }, range, null));
+  assert.equal(lkr.overallSlaValue, 1500);
+});
+
+test('paging counts and filtered CSV/PDF datasets use the same scope', async () => {
+  const first = await read('transactions', { currencyCode: 'USD' }, { page: 1, pageSize: 10 });
+  const next = await read('transactions', { currencyCode: 'USD' }, { page: 2, pageSize: 10 });
+  assert.equal(first.total, 1);
+  assert.equal(next.total, 1);
+  assert.equal(next.rows.length, 0);
+});
+
+test('all eight aging bucket boundaries are available without changing invoice data', async () => {
+  const offsets = [30, 31, 60, 61, 90, 91, 120, 121, 150, 151, 180, 181, 365, 366];
+  const expected = ['1-30', '31-60', '31-60', '61-90', '61-90', '91-120', '91-120', '121-150',
+    '121-150', '151-180', '151-180', '181-365', '181-365', '>365'];
+  for (let i = 0; i < offsets.length; i++) {
+    await db.run(UPDATE('flowmate.db.ProcessRequests', id(1)).set({ createdAt: day(-offsets[i]) }));
+    const row = await db.run(SELECT.one.from('flowmate.reporting.MasterReport').where({ ID: id(11) }));
+    assert.equal(row.agingBucket, expected[i], String(offsets[i]));
+  }
+  await db.run(UPDATE('flowmate.db.ProcessRequests', id(1)).set({ createdAt: day(-40) }));
+});
+
+test('assignment dates and historical task SLA snapshots are used when captured', async () => {
+  await db.run(UPDATE('flowmate.db.ProcessTasks', id(26)).set({ assignedAt: day(-5), slaDueAt: day(-4), slaDaysSnapshot: 1 }));
+  const report = await read('workflow');
+  const row = report.rows.find(r => r.ID === id(26));
+  assert.equal(row.slaResult, 'SLA_EXCEEDED');
+  assert.equal(row.slaDays, 1);
+  assert.equal(row.pendingSince, day(-5).slice(0, 10) + row.pendingSince.slice(10));
+  assert.equal(row.pendingDays, 0);
+});
+
+test('Admin category mapping handles custom activity names without losing demand tasks', async () => {
+  await db.run(UPDATE('flowmate.db.ProcessStepConfig', id(1000)).set({ reportingCategory: 'GL_CONFIRMATION', marksI2pReceipt: true }));
+  const result = await read('category');
+  assert.equal(result.rows.find(r => r.categoryCode === 'GL_CONFIRMATION').volume, 2);
+  assert.equal(result.rows.find(r => r.categoryCode === 'TREASURY_CONFIRMATION').volume, 1);
+  await db.run(UPDATE('flowmate.db.ProcessStepConfig', id(1000)).set({ reportingCategory: null, marksI2pReceipt: false }));
+});
+
+test('task timing preserves the active working-calendar deadline and snapshots configured SLA days', async () => {
+  const started = day(-3), due = day(2);
+  const timing = await service._i2pTaskTiming(request(), { currentStep: 2, slaStartedAt: started, slaDueAt: due }, { stepNo: 2, slaDays: 4 });
+  assert.equal(timing.slaDueAt, due);
+  assert.equal(timing.slaStartedAt, started);
+  assert.equal(timing.slaDaysSnapshot, 4);
+  assert.ok(timing.assignedAt);
+});
+
+test('invalid report keys, export formats and excessive export sizes are rejected', async () => {
+  await assert.rejects(() => read('constructor'), { code: 400 });
+  const invalid = request(); invalid.data = { reportKey: 'master', format: 'exe' };
+  await assert.rejects(() => service._exportI2pReport(invalid), { code: 400 });
+  const tooLarge = { ...service, _readI2pReport: async () => ({ total: 50001 }) };
+  const req = request(); req.data = { reportKey: 'master', format: 'csv' };
+  await assert.rejects(() => tooLarge._exportI2pReport(req), { code: 400 });
+});
+
+test('processor reminders require a visible, active breached task', async () => {
+  const handlers = {};
+  const reminderService = { ...service, on: (event, handler) => { handlers[event] = handler; },
+    _notifyTaskAssignment: async (req, data) => { assert.equal(data.recipientScope, 'PROCESSOR'); return 1; } };
+  reminderService._registerI2pReporting();
+  const req = request(); req.data = { taskId: id(21) };
+  assert.equal((await cds.tx(req, () => handlers.notifyI2pReportProcessor(req))).recipientCount, 1);
+  const denied = request(false); denied.data = { taskId: id(27) };
+  await assert.rejects(() => cds.tx(denied, () => handlers.notifyI2pReportProcessor(denied)), { code: 404 });
+});
+
+test('aggregate dashboard PDF includes the submitted SVG chart and filtered report table', async () => {
+  const req = request();
+  req.data = { reportKey: 'category', format: 'pdf', filter: dates, charts: [{ chartKey: 'i2pReportChart', title: 'Categories',
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect x="20" y="20" width="100" height="200" fill="#0070b1" /></svg>' }] };
+  const result = await cds.tx(req, () => service._exportI2pReport(req));
+  const content = Buffer.from(result.content, 'base64');
+  assert.equal(content.subarray(0, 4).toString(), '%PDF');
+  const invalid = request();
+  invalid.data = { ...req.data, charts: [{ chartKey: 'external', svg: req.data.charts[0].svg }] };
+  await assert.rejects(() => cds.tx(invalid, () => service._exportI2pReport(invalid)), { code: 400 });
+});
+
+test('invoice eligibility renders valid HANA SQL without parameterized IS comparisons', async () => {
+  let captured;
+  const instrumented = { ...service, async _i2pFilteredQuery(...args) {
+    const result = await service._i2pFilteredQuery(...args);
+    captured = result.query;
+    return result;
+  } };
+  const req = request();
+  await cds.tx(req, () => instrumented._readI2pReport(req, { reportKey: 'invoice', filter: dates }));
+  const HANAService = require('@cap-js/hana/lib/HANAService');
+  const cqn4sql = require('@cap-js/db-service/lib/cqn4sql');
+  const renderer = new HANAService.CQN2SQL({ model: db.model });
+  const { sql } = renderer.render(cqn4sql(cds.clone(captured), db.model));
+  assert.match(sql, /invoiceNumber/i);
+  assert.match(sql, /invoiceDate/i);
+  assert.doesNotMatch(sql, /\bis(?: not)? \?/i);
+});

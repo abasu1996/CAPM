@@ -1461,6 +1461,18 @@
                     </Select>
                     <Label text="{i18n>slaDaysLabel}" />
                     <Input value="{stepEdit>/slaDays}" type="Number" />
+                    <Label text="Reporting Category" />
+                    <Select selectedKey="{stepEdit>/reportingCategory}">
+                        <core:Item key="" text="Automatic (task name)" />
+                        <core:Item key="UD_VALIDATION" text="UD Validation" /><core:Item key="LOA_APPROVAL" text="LoA Approval" />
+                        <core:Item key="IV" text="IV" /><core:Item key="PR" text="PR" /><core:Item key="QC" text="QC" />
+                        <core:Item key="PAYMENT_COMPLETION" text="Payment Completion" /><core:Item key="VENDOR_ACKNOWLEDGMENT" text="Vendor Acknowledgment" />
+                        <core:Item key="REQUEST_FOR_INFORMATION" text="Request for Information" /><core:Item key="BUDGET_CLEARANCE" text="Budget Clearance" />
+                        <core:Item key="WHT_CLEARANCE" text="WHT Clearance" /><core:Item key="TREASURY_CONFIRMATION" text="Treasury Confirmation" />
+                        <core:Item key="PROVISION_REVERSAL" text="Provision Reversal" /><core:Item key="GL_CONFIRMATION" text="GL Confirmation" /><core:Item key="OTHER" text="Other" />
+                    </Select>
+                    <Label text="Reporting Milestone" />
+                    <CheckBox selected="{stepEdit>/marksI2pReceipt}" text="This step marks receipt by the I2P team" />
                     <Label text="{i18n>activeDemandTaskLabel}" />
                     <CheckBox
                         selected="{stepEdit>/isActiveDemandTask}"

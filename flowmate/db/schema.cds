@@ -606,6 +606,15 @@ entity ProcessTasks : cuid, managed {
     purpose     : LargeString;
     remarks     : LargeString;
     completedAt : DateTime;
+    // Reporting snapshots are additive; legacy rows remain nullable.
+    @Core.Computed
+    assignedAt : Timestamp;
+    @Core.Computed
+    slaStartedAt : Timestamp;
+    @Core.Computed
+    slaDueAt : Timestamp;
+    @Core.Computed
+    slaDaysSnapshot : Integer;
     teamMembers : Composition of many ProcessTaskTeamMembers
                     on teamMembers.task = $self;
     treasuryEntries : Composition of many TreasuryEntries
@@ -620,7 +629,16 @@ entity ProcessTasks : cuid, managed {
  * without loading the transactional request table into the application tier.
  */
 @readonly
-view OverallSlaReport as select from ProcessRequests as request {
+view RequestInvoiceTotals as select from Invoices {
+    key request.ID as requestId,
+    sum(amount) as invoiceGross : Decimal(18,2),
+    sum(vatAmount) as vatAmount : Decimal(18,2)
+} group by request.ID;
+
+@readonly
+view OverallSlaReport as select from ProcessRequests as request
+    left join RequestInvoiceTotals as invoiceTotals on invoiceTotals.requestId = request.ID
+{
     key request.ID                              as ID,
         request.createdAt                       as reportingDate,
         request.requesterUser.ID                as requesterUserId,
@@ -630,12 +648,14 @@ view OverallSlaReport as select from ProcessRequests as request {
         request.subProcessType.name             as subFlowName,
         request.referenceNumber                 as requestReference,
         request.title                           as requestTitle,
-        request.amount                          as amount,
+        coalesce(invoiceTotals.invoiceGross, request.totalInvoiceValue, request.totalValue, request.amount) as amount : Decimal(18,2),
+        request.currency.code                   as currencyCode,
         request.status.code                     as statusCode,
         request.slaStartedAt                    as slaStartedAt,
         request.slaDueAt                        as slaDueAt,
         request.completedAt                     as completedAt,
         case
+            when request.status.code in ('DRAFT', 'REJECTED', 'CANCELLED', 'SUSPENDED') then 'NOT_APPLICABLE'
             when request.slaDueAt is null then 'NOT_APPLICABLE'
             when request.completedAt is not null and request.completedAt <= request.slaDueAt then 'WITHIN_SLA'
             when request.completedAt is not null and request.completedAt > request.slaDueAt then 'SLA_EXCEEDED'
@@ -656,6 +676,7 @@ view AverageProcessingDaysReport as select from ProcessRequests as request {
         request.subProcessType.name             as subFlowName,
         request.referenceNumber                 as requestReference,
         request.title                           as requestTitle,
+        request.currency.code                   as currencyCode,
         request.createdAt                       as createdAt,
         request.status.code                     as statusCode,
         request.completedAt                     as completedAt,
@@ -777,6 +798,14 @@ entity ProcessStepConfig : cuid, managed {
     role          : String(100);
     requestOrigin : RequestOrigin default #INTERNAL_USER;
     slaDays       : Integer;
+    // Optional reporting classification. Existing steps can use name-based fallback.
+    @assert.range
+    reportingCategory : String(40) enum {
+        UD_VALIDATION; LOA_APPROVAL; IV; PR; QC; PAYMENT_COMPLETION;
+        VENDOR_ACKNOWLEDGMENT; REQUEST_FOR_INFORMATION; BUDGET_CLEARANCE;
+        WHT_CLEARANCE; TREASURY_CONFIRMATION; PROVISION_REVERSAL; GL_CONFIRMATION; OTHER;
+    };
+    marksI2pReceipt : Boolean default false;
     isActiveDemandTask : Boolean default false;
     isVendorNotification : Boolean default false;
 }

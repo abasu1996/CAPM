@@ -387,7 +387,7 @@ module.exports = (amountSources) => ({
     }
     if (invoiceBasis) changes.highestInvoiceValue = amount;
     await tx.run(UPDATE(this.entities.ProcessRequests, requestId).set(changes));
-    await this._createLoaApprovalTasks(req, { ...request, ...changes }, this.masterEntities.Users,
+    await this._createLoaApprovalTasks(req, { ...request, ...changes, reportingSlaDays: step.slaDays }, this.masterEntities.Users,
       request.loaBeforeProcessing ? "DRAFT" : request.status_code);
   },
 

@@ -1,0 +1,56 @@
+<mvc:View controllerName="flowmate.controller.FddReports" xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:f="sap.f" xmlns:core="sap.ui.core"
+    xmlns:viz="sap.viz.ui5.controls" xmlns:data="sap.viz.ui5.data" xmlns:feeds="sap.viz.ui5.controls.common.feeds">
+    <f:DynamicPage class="flowmatePage flowmateReportsPage" toggleHeaderOnTitleClick="false">
+        <f:title><f:DynamicPageTitle>
+            <f:heading><HBox alignItems="Center" class="flowmateReportHeading"><core:Icon src="sap-icon://line-charts" decorative="true" /><Title level="H1" wrapping="true" text="{report>/title}" /></HBox></f:heading>
+            <f:actions>
+                <Button class="flowmateReportAction flowmateReportActionExplore" text="All reports" icon="sap-icon://grid" tooltip="Choose another dashboard or detailed report" press=".onCatalogue" />
+                <Button class="flowmateReportAction flowmateReportActionCsv" text="Download CSV" icon="sap-icon://excel-attachment" tooltip="Download all matching rows with your selected columns" press=".onExportCsv" enabled="{= !${report>/busy} }" />
+                <Button class="flowmateReportAction flowmateReportActionPdf" text="Download PDF" icon="sap-icon://pdf-attachment" tooltip="Download the filtered report and its visible chart as a PDF" press=".onExportPdf" enabled="{= !${report>/busy} }" />
+            </f:actions>
+        </f:DynamicPageTitle></f:title>
+        <f:content><VBox class="flowmateContent flowmateReportsContent">
+            <VBox class="flowmateSurface flowmateReportFilterPanel">
+                <OverflowToolbar><Title text="Reporting Period and Filters" level="H3" /><ToolbarSpacer />
+                    <Button class="flowmateReportAction" text="This month" icon="sap-icon://reset" tooltip="Clear all filters and return to month-to-date" press=".onReset" /><Button class="flowmateReportAction flowmateReportActionExplore" text="Update report" icon="sap-icon://filter" type="Emphasized" tooltip="Show results for your selected dates and filters" press=".onApply" />
+                </OverflowToolbar>
+                <HBox wrap="Wrap" alignItems="End" class="flowmateReportFilters">
+                    <VBox class="flowmateReportFilterField"><Label text="Requested Date" /><DateRangeSelection dateValue="{report>/filters/fromDate}" secondDateValue="{report>/filters/toDate}" displayFormat="medium" /></VBox>
+                    <VBox class="flowmateReportFilterField"><Label text="Main Flow" /><ComboBox selectedKey="{report>/filters/processTypeCode}" selectionChange=".onMainFlowChange" items="{/ProcessTypes}" width="15rem"><core:Item key="{code}" text="{name}" /></ComboBox></VBox>
+                    <VBox class="flowmateReportFilterField"><Label text="Sub Flow" /><ComboBox id="reportSubFlow" selectedKey="{report>/filters/subProcessTypeCode}" items="{/ProcessSubTypes}" width="15rem"><core:Item key="{code}" text="{name}" /></ComboBox></VBox>
+                    <VBox class="flowmateReportFilterField"><Label text="Task Level Flow" /><ComboBox selectedKey="{report>/filters/taskFlow}" items="{report>/taskFlows}" width="18rem"><core:Item key="{report>key}" text="{report>label}" /></ComboBox></VBox>
+                    <VBox class="flowmateReportFilterField"><Label text="Workflow Status" /><ComboBox selectedKey="{report>/filters/statusCode}" items="{/ProcessStatus}" width="12rem"><core:Item key="{code}" text="{name}" /></ComboBox></VBox>
+                    <VBox class="flowmateReportFilterField" visible="{report>/taskReport}"><Label text="Task Status / Sub Status" /><ComboBox selectedKey="{report>/filters/taskStatus}" items="{/TaskStatus}" width="12rem"><core:Item key="{code}" text="{name}" /></ComboBox></VBox>
+                    <VBox class="flowmateReportFilterField"><Label text="Entity" /><ComboBox selectedKey="{report>/filters/entityCode}" items="{/FtkEntities}" width="12rem"><core:Item key="{code}" text="{name}" /></ComboBox></VBox>
+                    <VBox class="flowmateReportFilterField"><Label text="Currency" /><ComboBox selectedKey="{report>/filters/currencyCode}" items="{/Currencies}" width="9rem"><core:Item key="{code}" text="{code}" /></ComboBox></VBox>
+                    <VBox class="flowmateReportFilterField" visible="{= ${report>/key} === 'aging' || ${report>/key} === 'master' }"><Label text="Aging Bucket" /><ComboBox selectedKey="{report>/filters/agingBucket}" width="10rem"><core:Item key="1-30" text="1–30 days" /><core:Item key="31-60" text="31–60 days" /><core:Item key="61-90" text="61–90 days" /><core:Item key="91-120" text="91–120 days" /><core:Item key="121-150" text="121–150 days" /><core:Item key="151-180" text="151–180 days" /><core:Item key="181-365" text="181–365 days" /><core:Item key=">365" text="More than 365 days" /></ComboBox></VBox>
+                    <VBox class="flowmateReportFilterField"><Label text="Search Reference, Title, Vendor or Invoice" /><SearchField value="{report>/filters/search}" search=".onApply" width="20rem" /></VBox>
+                </HBox>
+            </VBox>
+            <MessageStrip text="{report>/note}" type="Information" showIcon="true" class="sapUiSmallMarginBottom" />
+            <MessageStrip text="{report>/contextNote}" visible="{= !!${report>/contextNote} }" type="Information" showIcon="true" class="sapUiSmallMarginBottom" />
+            <VBox visible="{report>/hasChart}" class="flowmateSurface flowmateReportChartCard">
+                <OverflowToolbar class="flowmateReportSectionToolbar"><core:Icon src="sap-icon://vertical-bar-chart" class="flowmateReportSectionIcon" /><Title text="{report>/title}" level="H3" /><ToolbarSpacer /><ObjectStatus text="Select a bar to explore" icon="sap-icon://navigation-right-arrow" state="Information" /></OverflowToolbar>
+                <viz:VizFrame id="fddReportChart" vizType="column" width="100%" height="25rem" selectData=".onChartSelect">
+                    <viz:dataset><data:FlattenedDataset data="{report>/rows}">
+                        <data:dimensions><data:DimensionDefinition name="Category" value="{report>groupLabel}" /></data:dimensions>
+                        <data:measures><data:MeasureDefinition name="Requests" value="{report>chartVolume}" /></data:measures>
+                    </data:FlattenedDataset></viz:dataset>
+                    <viz:feeds><feeds:FeedItem uid="categoryAxis" type="Dimension" values="Category" /><feeds:FeedItem uid="valueAxis" type="Measure" values="Requests" /></viz:feeds>
+                </viz:VizFrame>
+                <Text class="flowmateReportChartHelp" text="Chart shows the current page. Select a coloured bar or choose View requests in the table to explore the matching records." />
+            </VBox>
+            <VBox class="flowmateSurface flowmateReportTableCard">
+                <OverflowToolbar class="flowmateReportSectionToolbar"><core:Icon src="sap-icon://table-view" class="flowmateReportSectionIcon" /><Title text="Report results" /><ObjectStatus text="{= ${report>/total} + ' matching rows' }" state="Information" /><ToolbarSpacer />
+                    <Label text="Columns" /><MultiComboBox width="22rem" placeholder="Choose table and download columns" tooltip="These columns are used in the table and both downloads" selectedKeys="{report>/selectedColumns}" selectionFinish=".onColumnsChange" items="{report>/columns}"><core:Item key="{report>key}" text="{report>label}" /></MultiComboBox>
+                    <Button class="flowmateReportAction flowmateReportActionExplore" text="Refresh results" tooltip="Reload matching records from the system" icon="sap-icon://refresh" press=".onApply" />
+                </OverflowToolbar>
+                <HBox class="flowmateReportLegend" wrap="Wrap" alignItems="Center"><Text text="Status guide" /><ObjectStatus text="Within SLA / approved" icon="sap-icon://accept" state="Success" /><ObjectStatus text="Pending / sent back" icon="sap-icon://pending" state="Warning" /><ObjectStatus text="SLA exceeded / rejected" icon="sap-icon://lateness" state="Error" /></HBox>
+                <ScrollContainer horizontal="true" vertical="false" width="100%"><Table id="fddReportTable" class="flowmateTable flowmateReportDataTable flowmateReportHasActions" alternateRowColors="true" busy="{report>/busy}" sticky="ColumnHeaders" noDataText="No matching records. Try a wider date range or clear a filter." /></ScrollContainer>
+                <OverflowToolbar class="flowmateReportPagination"><Button class="flowmateReportAction" text="Previous page" icon="sap-icon://navigation-left-arrow" press=".onPrevious" enabled="{report>/hasPrevious}" /><ObjectStatus text="{= 'Page ' + ${report>/page} }" state="Information" inverted="true" /><Button class="flowmateReportAction flowmateReportActionExplore" text="Next page" icon="sap-icon://navigation-right-arrow" iconFirst="false" press=".onNext" enabled="{report>/hasNext}" /><ToolbarSpacer />
+                    <Label text="Rows per page" /><Select selectedKey="{report>/pageSize}" change=".onPageSize"><core:Item key="25" text="25" /><core:Item key="50" text="50" /><core:Item key="100" text="100" /><core:Item key="200" text="200" /></Select>
+                </OverflowToolbar>
+            </VBox>
+        </VBox></f:content>
+    </f:DynamicPage>
+</mvc:View>

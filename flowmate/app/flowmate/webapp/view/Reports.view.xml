@@ -10,12 +10,12 @@
     <f:DynamicPage id="reportsPage" class="flowmatePage flowmateReportsPage" toggleHeaderOnTitleClick="false">
         <f:title>
             <f:DynamicPageTitle>
-                <f:heading><Title text="{= ${reports>/catalogueVisible} ? ${i18n>reportsTitle} : ${reports>/selectedDashboardTitle} }" /></f:heading>
+                <f:heading><HBox alignItems="Center" class="flowmateReportHeading"><core:Icon src="sap-icon://line-charts" decorative="true" /><Title level="H1" wrapping="true" text="{= ${reports>/catalogueVisible} ? ${i18n>reportsTitle} : ${reports>/selectedDashboardTitle} }" /></HBox></f:heading>
                 <f:actions>
-                    <Button icon="sap-icon://grid" text="{i18n>allDashboardsButton}" visible="{= !${reports>/catalogueVisible} }" press=".onShowDashboardCatalogue" />
+                    <Button class="flowmateReportAction flowmateReportActionExplore" icon="sap-icon://grid" text="{i18n>allDashboardsButton}" visible="{= !${reports>/catalogueVisible} }" press=".onShowDashboardCatalogue" />
                     <Button icon="sap-icon://home" text="{i18n>dashboardNavButton}" press=".onNavToDashboard" />
-                    <Button icon="sap-icon://pdf-attachment" text="{i18n>exportDashboardPdfButton}" visible="{= !${reports>/catalogueVisible} }" type="Emphasized" press=".onExportPdf" />
-                    <Button icon="sap-icon://refresh" text="{i18n>refreshButton}" visible="{= !${reports>/catalogueVisible} }" press=".onApplyFilters" />
+                    <Button class="flowmateReportAction flowmateReportActionPdf" icon="sap-icon://pdf-attachment" text="{i18n>exportDashboardPdfButton}" tooltip="Download this dashboard with the current filters and chart colours" visible="{= !${reports>/catalogueVisible} }" press=".onExportPdf" />
+                    <Button class="flowmateReportAction flowmateReportActionExplore" icon="sap-icon://refresh" text="{i18n>refreshButton}" visible="{= !${reports>/catalogueVisible} }" press=".onApplyFilters" />
                 </f:actions>
             </f:DynamicPageTitle>
         </f:title>
@@ -24,10 +24,11 @@
                 <VBox class="flowmateDashboardCatalogue" visible="{reports>/catalogueVisible}">
                     <Title text="{i18n>dashboardCatalogueTitle}" level="H2" />
                     <Text text="{i18n>dashboardCatalogueDescription}" class="flowmateDashboardCatalogueIntro" />
-                    <FlexBox class="flowmateDashboardCards" wrap="Wrap" items="{reports>/dashboards}">
+                    <OverflowToolbar class="flowmateReportCatalogueToolbar"><core:Icon src="sap-icon://business-objects-experience" class="flowmateReportSectionIcon" /><Title text="Explore I2P insights" level="H3" /><ToolbarSpacer /><SegmentedButton selectedKey="{reports>/catalogueGroup}" selectionChange=".onCatalogueFilterChange"><items><SegmentedButtonItem key="all" text="All insights" /><SegmentedButtonItem key="dashboards" text="Dashboards" /><SegmentedButtonItem key="reports" text="Detailed reports" /></items></SegmentedButton></OverflowToolbar>
+                    <FlexBox id="reportCatalogueTiles" class="flowmateDashboardCards" wrap="Wrap" items="{reports>/dashboards}">
                         <GenericTile class="flowmateDashboardCard" header="{reports>title}" subheader="{reports>description}" press=".onDashboardTilePress">
-                            <customData><core:CustomData key="dashboardKey" value="{reports>key}" /></customData>
-                            <TileContent><ImageContent src="{reports>icon}" /></TileContent>
+                            <customData><core:CustomData key="dashboardKey" value="{reports>key}" /><core:CustomData key="report-tone" value="{reports>tone}" writeToDom="true" /></customData>
+                            <TileContent footer="{reports>actionLabel}"><ImageContent src="{reports>icon}" /></TileContent>
                         </GenericTile>
                     </FlexBox>
                 </VBox>
@@ -40,23 +41,26 @@
                                 <core:Item key="{reports>key}" text="{reports>title}" />
                             </Select>
                             <ToolbarSpacer />
-                            <Button icon="sap-icon://clear-filter" text="{i18n>resetButton}" press=".onResetFilters" />
-                            <Button icon="sap-icon://filter" text="{i18n>applyFiltersButton}" type="Emphasized" press=".onApplyFilters" />
+                            <Button class="flowmateReportAction" icon="sap-icon://clear-filter" text="{i18n>resetButton}" tooltip="Clear the filters and return to this month" press=".onResetFilters" />
+                            <Button class="flowmateReportAction flowmateReportActionExplore" icon="sap-icon://filter" text="{i18n>applyFiltersButton}" type="Emphasized" press=".onApplyFilters" />
                         </OverflowToolbar>
                         <HBox class="flowmateReportFilters" wrap="Wrap" alignItems="End">
                             <VBox class="flowmateReportFilterField"><Label text="{i18n>dateRangeLabel}" /><DateRangeSelection dateValue="{reports>/filters/fromDate}" secondDateValue="{reports>/filters/toDate}" displayFormat="medium" /></VBox>
                             <VBox class="flowmateReportFilterField"><Label text="{i18n>processTypeLabel}" /><Select width="15rem" selectedKey="{reports>/filters/processTypeCode}" items="{/ProcessTypes}" forceSelection="false"><core:Item key="{code}" text="{name}" /></Select></VBox>
                             <VBox class="flowmateReportFilterField"><Label text="{i18n>subProcessTypeLabel}" /><Select width="15rem" selectedKey="{reports>/filters/subProcessTypeCode}" items="{/ProcessSubTypes}" forceSelection="false"><core:Item key="{code}" text="{name}" /></Select></VBox>
                             <VBox class="flowmateReportFilterField" visible="{= ${reports>/selectedDashboard} !== 'averageProcessing' }"><Label text="{i18n>statusLabel}" /><Select width="13rem" selectedKey="{reports>/filters/statusCode}" items="{/ProcessStatus}" forceSelection="false"><core:Item key="{code}" text="{name}" /></Select></VBox>
+                            <VBox class="flowmateReportFilterField"><Label text="Task Level Flow" /><ComboBox width="18rem" selectedKey="{reports>/filters/taskFlow}" items="{reports>/taskFlows}"><core:Item key="{reports>key}" text="{reports>label}" /></ComboBox></VBox>
+                            <VBox class="flowmateReportFilterField"><Label text="Currency" /><ComboBox width="9rem" selectedKey="{reports>/filters/currencyCode}" items="{/Currencies}"><core:Item key="{code}" text="{code}" /></ComboBox></VBox>
                         </HBox>
                     </VBox>
 
                     <VBox visible="{= ${reports>/selectedDashboard} === 'overallSla' }">
+                        <MessageStrip text="{reports>/valueCurrencyNotice}" visible="{= !!${reports>/valueCurrencyNotice} }" showIcon="true" type="Information" />
                         <HBox class="flowmateReportKpis" wrap="Wrap" renderType="Bare">
                             <GenericTile class="flowmateReportKpi" header="{i18n>transactionVolumeKpi}" subheader="{i18n>selectedPeriodLabel}" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="totalVolume" /></customData><TileContent><NumericContent icon="sap-icon://request" value="{reports>/overallSlaVolume}" /></TileContent></GenericTile>
-                            <GenericTile class="flowmateReportKpi" header="{i18n>transactionValueKpi}" subheader="{i18n>selectedPeriodLabel}" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="totalValue" /></customData><TileContent><NumericContent icon="sap-icon://money-bills" value="{reports>/overallSlaValue}" /></TileContent></GenericTile>
-                            <GenericTile class="flowmateReportKpi" header="{i18n>withinSlaKpi}" subheader="{= ${reports>/overallWithinVolume} + ' requests' }" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="withinSla" /></customData><TileContent><NumericContent icon="sap-icon://accept" value="{reports>/overallWithinPercent}" scale="%" valueColor="Good" /></TileContent></GenericTile>
-                            <GenericTile class="flowmateReportKpi" header="{i18n>slaExceededKpi}" subheader="{= ${reports>/overallExceededVolume} + ' requests' }" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="exceededSla" /></customData><TileContent><NumericContent icon="sap-icon://lateness" value="{reports>/overallExceededPercent}" scale="%" valueColor="Error" /></TileContent></GenericTile>
+                            <GenericTile class="flowmateReportKpi flowmateReportKpiFinance" header="{i18n>transactionValueKpi}" subheader="{i18n>selectedPeriodLabel}" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="totalValue" /></customData><TileContent><NumericContent icon="sap-icon://money-bills" value="{reports>/overallSlaValue}" /></TileContent></GenericTile>
+                            <GenericTile class="flowmateReportKpi flowmateReportKpiGood" header="{i18n>withinSlaKpi}" subheader="{= ${reports>/overallWithinVolume} + ' requests' }" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="withinSla" /></customData><TileContent><NumericContent icon="sap-icon://accept" value="{reports>/overallWithinPercent}" scale="%" valueColor="Good" /></TileContent></GenericTile>
+                            <GenericTile class="flowmateReportKpi flowmateReportKpiError" header="{i18n>slaExceededKpi}" subheader="{= ${reports>/overallExceededVolume} + ' requests' }" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="exceededSla" /></customData><TileContent><NumericContent icon="sap-icon://lateness" value="{reports>/overallExceededPercent}" scale="%" valueColor="Error" /></TileContent></GenericTile>
                         </HBox>
                         <HBox class="flowmateReportChartRow" wrap="Wrap" renderType="Bare">
                             <VBox class="flowmateSurface flowmateReportChartCard">
@@ -76,7 +80,7 @@
                         </HBox>
                         <VBox class="flowmateSurface flowmateReportTableCard">
                             <OverflowToolbar class="flowmateToolbar"><Title text="{i18n>subFlowSlaTableTitle}" /></OverflowToolbar>
-                            <Table class="flowmateTable" noDataText="{i18n>noSlaReportDataText}" items="{reports>/subFlowSlaMetrics}">
+                            <Table alternateRowColors="true" class="flowmateTable flowmateReportDataTable" noDataText="{i18n>noSlaReportDataText}" items="{reports>/subFlowSlaMetrics}">
                                 <columns><Column><Text text="{i18n>mainFlowLabel}" /></Column><Column><Text text="{i18n>subFlowLabel}" /></Column><Column hAlign="End"><Text text="{i18n>volumeLabel}" /></Column><Column hAlign="End"><Text text="{i18n>valueLabel}" /></Column><Column hAlign="End"><Text text="{i18n>withinSlaVolumeLabel}" /></Column><Column hAlign="End"><Text text="{i18n>withinSlaValueLabel}" /></Column><Column hAlign="End"><Text text="{i18n>withinSlaPercentLabel}" /></Column><Column hAlign="End"><Text text="{i18n>slaExceededVolumeLabel}" /></Column><Column hAlign="End"><Text text="{i18n>slaExceededValueLabel}" /></Column><Column hAlign="End"><Text text="{i18n>slaExceededPercentLabel}" /></Column></columns>
                                 <items><ColumnListItem><cells><Text text="{reports>mainFlowName}" /><Text text="{reports>subFlowName}" /><ObjectNumber number="{reports>volume}" /><ObjectNumber number="{reports>value}" /><ObjectNumber number="{reports>withinSlaVolume}" state="Success" /><ObjectNumber number="{reports>withinSlaValue}" state="Success" /><ObjectStatus text="{= ${reports>withinSlaPercent} + '%' }" state="Success" /><ObjectNumber number="{reports>exceededSlaVolume}" state="Error" /><ObjectNumber number="{reports>exceededSlaValue}" state="Error" /><ObjectStatus text="{= ${reports>exceededSlaPercent} + '%' }" state="Error" /></cells></ColumnListItem></items>
                             </Table>
@@ -85,8 +89,8 @@
 
                     <VBox visible="{= ${reports>/selectedDashboard} === 'averageProcessing' }">
                         <HBox class="flowmateReportKpis" wrap="Wrap" renderType="Bare">
-                            <GenericTile class="flowmateReportKpi" header="{i18n>averageProcessingDaysKpi}" subheader="{i18n>calendarDaysLabel}" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="averageProcessing" /></customData><TileContent><NumericContent icon="sap-icon://history" value="{reports>/overallAverageProcessingDays}" scale="{i18n>daysScale}" /></TileContent></GenericTile>
-                            <GenericTile class="flowmateReportKpi" header="{i18n>completedRequestsInPeriodKpi}" subheader="{i18n>selectedPeriodLabel}" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="completedVolume" /></customData><TileContent><NumericContent icon="sap-icon://complete" value="{reports>/completedProcessingVolume}" valueColor="Good" /></TileContent></GenericTile>
+                            <GenericTile class="flowmateReportKpi flowmateReportKpiFinance" header="{i18n>averageProcessingDaysKpi}" subheader="{i18n>calendarDaysLabel}" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="averageProcessing" /></customData><TileContent><NumericContent icon="sap-icon://history" value="{reports>/overallAverageProcessingDays}" scale="{i18n>daysScale}" /></TileContent></GenericTile>
+                            <GenericTile class="flowmateReportKpi flowmateReportKpiGood" header="{i18n>completedRequestsInPeriodKpi}" subheader="{i18n>selectedPeriodLabel}" press=".onReportKpiPress"><customData><core:CustomData key="metricKey" value="completedVolume" /></customData><TileContent><NumericContent icon="sap-icon://complete" value="{reports>/completedProcessingVolume}" valueColor="Good" /></TileContent></GenericTile>
                         </HBox>
                         <VBox class="flowmateSurface flowmateReportChartCard">
                             <Title class="flowmateReportCardTitle" text="{i18n>averageProcessingChartTitle}" />
@@ -97,7 +101,7 @@
                         </VBox>
                         <VBox class="flowmateSurface flowmateReportTableCard">
                             <OverflowToolbar class="flowmateToolbar"><Title text="{i18n>averageProcessingTableTitle}" /></OverflowToolbar>
-                            <Table class="flowmateTable" noDataText="{i18n>noAverageProcessingDataText}" items="{reports>/subFlowProcessingMetrics}">
+                            <Table alternateRowColors="true" class="flowmateTable flowmateReportDataTable" noDataText="{i18n>noAverageProcessingDataText}" items="{reports>/subFlowProcessingMetrics}">
                                 <columns><Column><Text text="{i18n>mainFlowLabel}" /></Column><Column><Text text="{i18n>subFlowLabel}" /></Column><Column hAlign="End"><Text text="{i18n>completedVolumeLabel}" /></Column><Column hAlign="End"><Text text="{i18n>averageProcessingDaysLabel}" /></Column></columns>
                                 <items><ColumnListItem><cells><Text text="{reports>mainFlowName}" /><Text text="{reports>subFlowName}" /><ObjectNumber number="{reports>completedVolume}" /><ObjectNumber number="{reports>averageProcessingDays}" unit="{i18n>daysScale}" /></cells></ColumnListItem></items>
                             </Table>
@@ -107,8 +111,8 @@
                     <VBox visible="{= ${reports>/selectedDashboard} === 'operational' }">
                         <HBox class="flowmateReportKpis" wrap="Wrap" renderType="Bare">
                             <GenericTile class="flowmateReportKpi" header="{i18n>totalRequestsKpi}" subheader="{i18n>selectedPeriodLabel}"><TileContent><NumericContent icon="sap-icon://request" value="{reports>/totalRequests}" /></TileContent></GenericTile>
-                            <GenericTile class="flowmateReportKpi" header="{i18n>openRequestsKpi}" subheader="{i18n>requiresAttentionLabel}"><TileContent><NumericContent icon="sap-icon://pending" value="{reports>/openRequests}" valueColor="Critical" /></TileContent></GenericTile>
-                            <GenericTile class="flowmateReportKpi" header="{i18n>completedRequestsKpi}" subheader="{i18n>selectedPeriodLabel}"><TileContent><NumericContent icon="sap-icon://complete" value="{reports>/completedRequests}" valueColor="Good" /></TileContent></GenericTile>
+                            <GenericTile class="flowmateReportKpi flowmateReportKpiWarning" header="{i18n>openRequestsKpi}" subheader="{i18n>requiresAttentionLabel}"><TileContent><NumericContent icon="sap-icon://pending" value="{reports>/openRequests}" valueColor="Critical" /></TileContent></GenericTile>
+                            <GenericTile class="flowmateReportKpi flowmateReportKpiGood" header="{i18n>completedRequestsKpi}" subheader="{i18n>selectedPeriodLabel}"><TileContent><NumericContent icon="sap-icon://complete" value="{reports>/completedRequests}" valueColor="Good" /></TileContent></GenericTile>
                         </HBox>
                         <HBox class="flowmateReportChartRow" wrap="Wrap" renderType="Bare">
                             <VBox class="flowmateSurface flowmateReportChartCard"><Title class="flowmateReportCardTitle" text="{i18n>requestsByStatusTitle}" /><viz:VizFrame id="statusBreakdownChart" height="20rem" width="100%" vizType="donut"><viz:dataset><viz.data:FlattenedDataset data="{reports>/statusBreakdown}"><viz.data:dimensions><viz.data:DimensionDefinition name="Status" value="{reports>label}" /></viz.data:dimensions><viz.data:measures><viz.data:MeasureDefinition name="Requests" value="{reports>count}" /></viz.data:measures></viz.data:FlattenedDataset></viz:dataset><viz:feeds><viz.feeds:FeedItem uid="size" type="Measure" values="Requests" /><viz.feeds:FeedItem uid="color" type="Dimension" values="Status" /></viz:feeds></viz:VizFrame></VBox>
@@ -117,8 +121,9 @@
                     </VBox>
 
                     <VBox visible="{= ${reports>/selectedDashboard} === 'sla' }">
-                        <HBox class="flowmateReportKpis" wrap="Wrap" renderType="Bare"><GenericTile class="flowmateReportKpi" header="{i18n>slaComplianceKpi}"><TileContent><NumericContent icon="sap-icon://quality-issue" value="{reports>/slaCompliancePercent}" scale="%" valueColor="Good" /></TileContent></GenericTile><GenericTile class="flowmateReportKpi" header="{i18n>overdueRequestsKpi}"><TileContent><NumericContent icon="sap-icon://lateness" value="{reports>/overdueRequests}" valueColor="Error" /></TileContent></GenericTile></HBox>
-                        <VBox class="flowmateSurface flowmateReportTableCard"><OverflowToolbar class="flowmateToolbar"><Title text="{i18n>overdueTasksTitle}" /></OverflowToolbar><Table class="flowmateTable" noDataText="{i18n>noOverdueTasksText}" items="{reports>/overdueTasks}"><columns><Column><Text text="{i18n>taskIdLabel}" /></Column><Column><Text text="{i18n>taskNameLabel}" /></Column><Column><Text text="{i18n>requestIdLabel}" /></Column><Column><Text text="{i18n>teamLabel}" /></Column><Column><Text text="{i18n>dueDateLabel}" /></Column><Column hAlign="End"><Text text="{i18n>overdueDaysLabel}" /></Column></columns><items><ColumnListItem type="Navigation" press=".onOverdueTaskPress"><cells><ObjectIdentifier title="{reports>referenceNumber}" /><Text text="{reports>taskName}" /><ObjectIdentifier title="{reports>requestNumber}" text="{reports>requestTitle}" /><Text text="{reports>teamName}" /><Text text="{reports>dueDate}" /><ObjectStatus text="{reports>overdueDays}" state="Error" /></cells></ColumnListItem></items></Table></VBox>
+                        <Button class="flowmateReportAction flowmateReportActionReminder" text="Review breached tasks and send reminders" tooltip="Open the complete list of breached tasks and notify their processors" icon="sap-icon://lateness" press=".onOpenBreachedTaskReport" />
+                        <HBox class="flowmateReportKpis" wrap="Wrap" renderType="Bare"><GenericTile class="flowmateReportKpi flowmateReportKpiGood" header="{i18n>slaComplianceKpi}"><TileContent><NumericContent icon="sap-icon://quality-issue" value="{reports>/slaCompliancePercent}" scale="%" valueColor="Good" /></TileContent></GenericTile><GenericTile class="flowmateReportKpi flowmateReportKpiError" header="{i18n>overdueRequestsKpi}"><TileContent><NumericContent icon="sap-icon://lateness" value="{reports>/overdueRequests}" valueColor="Error" /></TileContent></GenericTile></HBox>
+                        <VBox class="flowmateSurface flowmateReportTableCard"><OverflowToolbar class="flowmateToolbar"><Title text="{i18n>overdueTasksTitle}" /></OverflowToolbar><Table alternateRowColors="true" class="flowmateTable flowmateReportDataTable" noDataText="{i18n>noOverdueTasksText}" items="{reports>/overdueTasks}"><columns><Column><Text text="{i18n>taskIdLabel}" /></Column><Column><Text text="{i18n>taskNameLabel}" /></Column><Column><Text text="{i18n>requestIdLabel}" /></Column><Column><Text text="{i18n>teamLabel}" /></Column><Column><Text text="{i18n>dueDateLabel}" /></Column><Column hAlign="End"><Text text="{i18n>overdueDaysLabel}" /></Column></columns><items><ColumnListItem type="Navigation" press=".onOverdueTaskPress"><cells><ObjectIdentifier title="{reports>referenceNumber}" /><Text text="{reports>taskName}" /><ObjectIdentifier title="{reports>requestNumber}" text="{reports>requestTitle}" /><Text text="{reports>teamName}" /><Text text="{reports>dueDate}" /><ObjectStatus text="{reports>overdueDays}" state="Error" /></cells></ColumnListItem></items></Table></VBox>
                     </VBox>
 
                     <VBox visible="{= ${reports>/selectedDashboard} === 'teams' }" class="flowmateSurface flowmateReportChartCard"><Title class="flowmateReportCardTitle" text="{i18n>teamWorkloadTitle}" /><viz:VizFrame id="teamWorkloadChart" height="24rem" width="100%" vizType="bar"><viz:dataset><viz.data:FlattenedDataset data="{reports>/teamWorkload}"><viz.data:dimensions><viz.data:DimensionDefinition name="Team" value="{reports>label}" /></viz.data:dimensions><viz.data:measures><viz.data:MeasureDefinition name="Open Tasks" value="{reports>count}" /></viz.data:measures></viz.data:FlattenedDataset></viz:dataset><viz:feeds><viz.feeds:FeedItem uid="valueAxis" type="Measure" values="Open Tasks" /><viz.feeds:FeedItem uid="categoryAxis" type="Dimension" values="Team" /></viz:feeds></viz:VizFrame></VBox>

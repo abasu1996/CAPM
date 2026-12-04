@@ -996,6 +996,133 @@
     margin-bottom: 1rem;
 }
 
+/* Reporting follows the CA workspace: violet header, white cards, semantic tile accents. */
+.flowmateReportsPage {
+    --reportShadow: 0 0.375rem 1rem rgba(34, 54, 73, 0.09);
+    --reportBlue: #0a6ed1;
+    --reportTeal: #087f8c;
+    --reportGold: #a15c00;
+}
+.flowmateReportsPage .sapFDynamicPageTitle {
+    border-inline-start: 0.35rem solid #8b2fd6;
+    background: linear-gradient(100deg, #fff, #fbf7ff 45%, #f4ecff 75%, #eefaf6);
+}
+.flowmateReportHeading { gap: 1rem; padding-block: 0.5rem; }
+.flowmateReportHeading .sapUiIcon {
+    flex-shrink: 0;
+    padding: 0.65rem;
+    color: #8b2fd6;
+    font-size: 1.65rem;
+    border: 1px solid #e3c8fb;
+    border-radius: 0.75rem;
+    background: linear-gradient(145deg, #fcf6ff, #f1e3ff);
+}
+.flowmateReportHeading .sapMTitle { color: #1d2d3e; font-weight: 700; font-size: clamp(1.2rem, 2.2vw, 2.1rem); }
+
+/* Quiet secondary actions, with the filter/apply action remaining primary. */
+.flowmateReportsPage .flowmateReportAction:not(.sapMBtnDisabled) .sapMBtnInner:not(.sapMBtnEmphasized) {
+    color: var(--reportBlue);
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+.flowmateReportsPage .flowmateReportAction .sapMBtnInner:not(.sapMBtnEmphasized) .sapMBtnContent,
+.flowmateReportsPage .flowmateReportAction .sapMBtnInner:not(.sapMBtnEmphasized) .sapMBtnIcon { color: inherit; }
+.flowmateReportsPage .flowmateReportAction:not(.sapMBtnDisabled):hover .sapMBtnInner:not(.sapMBtnEmphasized) {
+    background: #eaf4ff;
+    border-color: #b8daf8;
+}
+
+.flowmateReportCatalogueToolbar.sapMTB,
+.flowmateReportSectionToolbar.sapMTB {
+    min-height: 3.25rem;
+    padding-inline: 1rem;
+    background: linear-gradient(90deg, #f2f8ff, #fff 62%, #fff9f0);
+    border-bottom: 1px solid #e5ebf0;
+}
+.flowmateReportCatalogueToolbar.sapMTB {
+    min-height: 4.25rem;
+    margin-top: 1rem;
+    background: white;
+    border: 1px solid var(--flowmateLine);
+    border-radius: 0.75rem;
+    box-shadow: var(--reportShadow);
+}
+.flowmateReportSectionIcon { color: var(--reportBlue); font-size: 1.1rem; margin-inline-end: 0.35rem; }
+
+.flowmateReportsPage .flowmateDashboardCard.sapMGT,
+.flowmateReportsPage .flowmateReportKpi.sapMGT {
+    --reportTileAccent: #0a6ed1;
+    --reportTileDark: #064f9e;
+    --reportTileWash: #0a6ed126;
+    border: 1px solid var(--flowmateLine);
+    border-top: 0.35rem solid var(--reportTileAccent);
+    border-radius: 0.65rem;
+    background: linear-gradient(135deg, var(--reportTileWash), transparent) bottom / 100% 2.75rem no-repeat, #fff;
+    box-shadow: var(--reportShadow);
+}
+.flowmateReportsPage .flowmateDashboardCard[data-report-tone="finance"],
+.flowmateReportsPage .flowmateReportKpiFinance.sapMGT { --reportTileAccent: #087f8c; --reportTileDark: #075f68; --reportTileWash: #087f8c29; }
+.flowmateReportsPage .flowmateDashboardCard[data-report-tone="sla"],
+.flowmateReportsPage .flowmateReportKpiWarning.sapMGT { --reportTileAccent: #b76e00; --reportTileDark: #8b5300; --reportTileWash: #b76e002b; }
+.flowmateReportsPage .flowmateDashboardCard[data-report-tone="people"] { --reportTileAccent: #7c3aed; --reportTileDark: #5b21b6; --reportTileWash: #7c3aed29; }
+.flowmateReportsPage .flowmateDashboardCard[data-report-tone="time"] { --reportTileAccent: #6d4bd1; --reportTileDark: #5032ad; --reportTileWash: #6d4bd126; }
+.flowmateReportsPage .flowmateReportKpiGood.sapMGT { --reportTileAccent: #18864b; --reportTileDark: #126b3d; --reportTileWash: #18864b29; }
+.flowmateReportsPage .flowmateReportKpiError.sapMGT { --reportTileAccent: #bb0000; --reportTileDark: #8f0000; --reportTileWash: #bb000029; }
+.flowmateReportsPage .flowmateDashboardCard .sapMImageContentImageIcon,
+.flowmateReportsPage .flowmateReportKpi .sapMNCIconImage { color: var(--reportTileAccent); }
+.flowmateReportsPage .flowmateDashboardCard .sapMTileCntFtrTxt,
+.flowmateReportsPage .flowmateReportKpi .sapMNCValue { color: var(--reportTileDark); font-weight: 700; }
+.flowmateReportsPage .flowmateDashboardCard.sapMGT:hover,
+.flowmateReportsPage .flowmateReportKpi[role="button"]:hover {
+    border-color: var(--reportTileAccent);
+    box-shadow: 0 0.75rem 1.75rem rgba(34, 54, 73, 0.16);
+}
+
+.flowmateReportsPage .flowmateSurface { background: #fff; border-radius: 0.65rem; box-shadow: var(--reportShadow); }
+.flowmateReportsPage .flowmateSurface::before { background: linear-gradient(90deg, var(--reportBlue), var(--reportTeal), var(--reportGold)); }
+.flowmateReportChartHelp.sapMText { color: var(--flowmateMuted, #526779); padding-top: 0.75rem; font-size: 0.875rem; line-height: 1.5; }
+.flowmateReportLegend { gap: 0.75rem 1.5rem; padding: 0.75rem 1rem; background: #f7fafc; border-bottom: 0.0625rem solid #e2eaf1; }
+.flowmateReportLegend > .sapMText { color: #526779; font-size: 0.8125rem; font-weight: 600; }
+
+.flowmateReportsPage .sapMListTblHeaderCell,
+.flowmateReportActivityDialog .sapMListTblHeaderCell {
+    background: linear-gradient(180deg, #f8fbff, #edf5fc);
+    border-bottom: 1px solid #d9e2ec;
+    padding-block: 0.85rem;
+}
+
+.flowmateReportsPage .sapMListTblHeaderCell .sapMText,
+.flowmateReportActivityDialog .sapMListTblHeaderCell .sapMText { color: #455b70; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
+.flowmateReportsPage .sapMListTblRow:nth-child(even) > .sapMListTblCell { background-color: #f7fafc; }
+.flowmateReportsPage .sapMListTblRow:hover > .sapMListTblCell,
+.flowmateReportActivityDialog .sapMListTblRow:hover > .sapMListTblCell { background-color: #f2f8ff; }
+.flowmateReportDataTable .sapMListTblCell { padding-block: 0.75rem; vertical-align: middle; border-bottom-color: #e3ebf2; }
+.flowmateReportNumber .sapMObjectNumberText { font-variant-numeric: tabular-nums; font-size: 0.9375rem; font-weight: 600; }
+.flowmateReportNumber .sapMObjectNumberUnit { color: #526779; font-size: 0.75rem; }
+.flowmateReportReference.sapMLnk { color: #07549b; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2rem; }
+.flowmateReportStatus.sapMObjStatus { white-space: nowrap; }
+.flowmateReportStatus.sapMObjStatusInverted .sapMObjStatusText { font-weight: 600; }
+.flowmateReportPagination.sapMTB { padding: 0.5rem 1rem; min-height: 3.5rem; background: #f7fafc; border-top: 0.0625rem solid #dce5ed; }
+.flowmateReportHasActions .flowmateReportActionColumn { position: sticky; right: 0; background: #fff; box-shadow: -0.125rem 0 0.35rem rgba(34, 54, 73, 0.06); z-index: 1; }
+.flowmateReportHasActions .sapMListTblHeaderCell.flowmateReportActionColumn { background: linear-gradient(180deg, #f8fbff, #edf5fc); z-index: 3; }
+
+@media (max-width: 600px) {
+    .flowmateReportsPage .flowmateReportSectionToolbar.sapMTB { padding-inline: 0.5rem; }
+    .flowmateReportLegend { gap: 0.5rem; padding: 0.75rem; }
+    .flowmateReportsPage .flowmateDashboardCard.sapMGT { min-width: 16rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flowmateReportsPage .flowmateDashboardCard.sapMGT { transition: none; }
+    .flowmateReportsPage .flowmateDashboardCard.sapMGT:hover { transform: none; }
+}
+
+@media (forced-colors: active) {
+    .flowmateReportsPage .flowmateReportAction .sapMBtnInner { border-color: ButtonText; }
+    .flowmateReportsPage .flowmateReportReference.sapMLnk { color: LinkText; }
+}
+
 @keyframes flowmateFadeIn {
     from {
         opacity: 0;

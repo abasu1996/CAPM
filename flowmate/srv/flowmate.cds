@@ -1,5 +1,6 @@
 using { flowmate.db as fldb } from '../db/schema';
 using { CommonMasterDataService as common } from './external/common-master';
+using { flowmate.reporting } from '../db/reporting';
 
 @requires: 'authenticated-user'
 //@odata.draft.enabled: true
@@ -8,9 +9,58 @@ service FlowmateService {
         fromDate        : Date;
         toDate          : Date;
         processTypeCode : String(30);
-        subProcessTypeCode : String(30);
+        subProcessTypeCode : String(50);
         statusCode      : String(20);
+        taskFlow        : String(100);
+        currencyCode    : String(10);
+        entityCode      : String(30);
+        agingBucket     : String(10);
+        userId          : UUID;
+        search          : String(255);
+        categoryCode    : String(40);
+        slaResult       : String(20);
+        statusGroup     : String(30);
+        taskStatus      : String(20);
+        periodBasis     : String(20);
     }
+    type I2pReportColumn { ![key] : String(40); label : String(100); type : String(15); }
+    type I2pReportRow {
+        ID : UUID; requestId : UUID; taskId : UUID;
+        requestReference : String(30); requestTitle : String(255);
+        mainFlowCode : String(30); mainFlowName : String(100);
+        subFlowCode : String(50); subFlowName : String(100); taskFlow : String(255);
+        requestedAt : Timestamp; createdBy : String(255); requesterName : String(150);
+        entityCode : String(30); entityName : String(100);
+        costCentre : String(50); wbsElement : String(50);
+        vendorCode : String(30); vendorName : String(150); poNumber : String(50); sesReference : String(50);
+        invoiceNumber : String(50); invoiceDate : Date; invoiceGross : Decimal(18,2); vatAmount : Decimal(18,2);
+        amount : Decimal(18,2); currencyCode : String(10);
+        statusCode : String(20); statusGroup : String(30); currentStep : Integer;
+        receivedByI2pAt : Timestamp; ivPostedAt : Timestamp; paymentRunAt : Timestamp; paymentAt : Timestamp;
+        pendingTask : String(100); pendingWith : String(255); pendingSince : Timestamp;
+        pendingDays : Integer; pendingTaskCount : Integer;
+        slaDays : Integer; slaDueAt : Timestamp; slaResult : String(20); processingDays : Decimal(18,4);
+        completedAt : Timestamp; dueDate : Date; agingDays : Integer; agingBucket : String(10);
+        taskReference : String(30); stepNo : Integer; taskStatus : String(20);
+        processorUserId : UUID; processorName : String(255); teamName : String(150);
+        confirmationRequestedAt : Timestamp; clearanceRequestedAt : Timestamp;
+        debitAccountName : String(150); debitAccountNumber : String(50); beneficiary : String(150); userDivisionRep : String(150);
+        categoryCode : String(40); groupLabel : String(255); volume : Integer; taskVolume : Integer;
+        receivedVolume : Integer; completedVolume : Integer; escalatedVolume : Integer;
+        inProgressVolume : Integer; pendingVolume : Integer; rejectedVolume : Integer;
+        actor : String(100); action : String(50); oldStatus : String(30); newStatus : String(30); remarks : LargeString;
+        canNotifyProcessor : Boolean;
+    }
+    type I2pReportResult {
+        title : String(150); note : String(2000); total : Integer; page : Integer; pageSize : Integer;
+        columns : many I2pReportColumn; rows : many I2pReportRow;
+    }
+    type I2pReportFile { fileName : String(150); mimeType : String(100); content : LargeString; }
+    action getI2pReport(reportKey: String(30), filter: ReportFilter, page: Integer, pageSize: Integer) returns I2pReportResult;
+    action exportI2pReport(reportKey: String(30), filter: ReportFilter, format: String(10), columns: many String(40), charts: many ReportChartSnapshot) returns I2pReportFile;
+    action getI2pReportActivities(requestId: UUID) returns I2pReportResult;
+    action getI2pTaskFlows(filter: ReportFilter) returns many { ![key] : String(100); label : String(100); };
+    action notifyI2pReportProcessor(taskId: UUID) returns { recipientCount : Integer; };
     type AribaBusinessPartnerPreview {
         BusinessPartner           : String(10);
         BusinessPartnerCategory   : String(2);
@@ -87,6 +137,7 @@ service FlowmateService {
         rows     : many ReportDrilldownRow;
     }
     type ReportDashboard {
+        valueCurrencyNotice  : String(255);
         totalRequests        : Integer;
         openRequests         : Integer;
         completedRequests    : Integer;

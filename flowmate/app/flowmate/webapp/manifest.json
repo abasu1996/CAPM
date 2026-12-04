@@ -140,6 +140,11 @@
           ]
         },
         {
+          "name": "RouteFddReports",
+          "pattern": "reports/fdd/{reportKey}:?query:",
+          "target": ["TargetFddReports"]
+        },
+        {
           "name": "RouteAdminProcessConfig",
           "pattern": "admin/process-config:?query:",
           "target": [
@@ -201,6 +206,11 @@
       "TargetReports": {
         "id": "Reports",
         "name": "Reports",
+        "controlAggregation": "pages"
+      },
+      "TargetFddReports": {
+        "id": "FddReports",
+        "name": "FddReports",
         "controlAggregation": "pages"
       },
         "TargetRequestCreate": {

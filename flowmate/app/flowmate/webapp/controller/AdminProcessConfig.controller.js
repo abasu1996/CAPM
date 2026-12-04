@@ -903,6 +903,8 @@ sap.ui.define([
             this.getView().getModel("stepEdit").setData({
                 ...oEntry,
                 stepType: oEntry.stepType || "PROCESSING",
+                reportingCategory: oEntry.reportingCategory || "",
+                marksI2pReceipt: Boolean(oEntry.marksI2pReceipt),
                 requestOrigin: oEntry.requestOrigin || "INTERNAL_USER",
                 isActiveDemandTask: Boolean(oEntry.isActiveDemandTask),
                 isVendorNotification: Boolean(oEntry.isVendorNotification),
@@ -953,6 +955,8 @@ sap.ui.define([
                 processorUserName: (bRequesterNotification || oEntry.stepType === "LOA" || !oEntry.processorUser_ID) ? null : (oEntry.processorUserName || null),
                 requestOrigin: oEntry.stepType === "LOA" ? null : oEntry.requestOrigin,
                 slaDays: this._optionalNumber(oEntry.slaDays),
+                reportingCategory: oEntry.reportingCategory || null,
+                marksI2pReceipt: Boolean(oEntry.marksI2pReceipt),
                 isActiveDemandTask: Boolean(oEntry.isActiveDemandTask),
                 isVendorNotification: bRequesterNotification
             };
@@ -1237,6 +1241,8 @@ sap.ui.define([
                 stepNo: "",
                 stepName: "",
                 stepType: "PROCESSING",
+                reportingCategory: "",
+                marksI2pReceipt: false,
                 activityDescription: "",
                 processorTeam_ID: "",
                 processorTeamName: "",

@@ -634,6 +634,7 @@ const TASK_NOTIFICATION_SUBJECT_PREFIX = {
 };
 module.exports = class FlowmateService extends cds.ApplicationService {
   async init() {
+    this._registerI2pReporting();
     this._configCache = new Map();
     this._configCacheTtlMs = this._getConfigCacheTtlMs();
     this.master = await cds.connect.to("CommonMasterDataService");
@@ -2223,6 +2224,11 @@ module.exports = class FlowmateService extends cds.ApplicationService {
           req.data.processorEmail = oReservationUser.email || null;
         }
       }
+      const reportingRequest = await this._getRequest(req, req.data.request_ID);
+      const reportingStep = await cds.tx(req).run(SELECT.one.from(this.entities.ProcessStepConfig).where({
+        subProcessType_code: reportingRequest.subProcessType_code, stepNo: req.data.stepNo
+      }));
+      Object.assign(req.data, await this._i2pTaskTiming(req, reportingRequest, reportingStep || { stepNo: req.data.stepNo }));
     });
 
     this.after("CREATE", ProcessTasks, async (task, req) => {
@@ -2307,6 +2313,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
 
       await this._rejectIfTaskAssignedToAnotherUser(req, oExistingTask, Users);
       await this._rejectIfParentRequestTerminal(req, oExistingTask.request_ID);
+      if (['processorUser_ID', 'assignedUser_ID', 'processorTeam_ID'].some(field =>
+        Object.hasOwn(req.data, field) && req.data[field] !== oExistingTask[field])) req.data.assignedAt = this._now();
 
       if (!req.data.processorUser_ID) {
         return;
@@ -3243,6 +3251,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
 
       for (const task of aCurrentTasks) {
         await tx.run(UPDATE(ProcessTasks, task.ID).set({
+          assignedAt: this._now(),
           assignedUser_ID: null,
           processorUser_ID: null,
           processorTeam_ID: oTeam.ID,
@@ -3308,6 +3317,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       await cds.tx(req).run(
         UPDATE(ProcessTasks, taskId).set({
           processorUser_ID: processorUserId,
+          assignedAt: this._now(),
           processorTeam_ID: null,
           processorTeamName: null,
           isTeamTask: false,
@@ -3362,6 +3372,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
 
       const oPayload = {
         isTeamTask: true,
+        assignedAt: this._now(),
         assignedUser_ID: null,
         processorUser_ID: null,
         assignedTo: null,
@@ -3443,6 +3454,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       await cds.tx(req).run(
         UPDATE(ProcessTasks, taskId).set({
           assignedUser_ID: oCurrentUser.ID,
+          assignedAt: this._now(),
           processorUser_ID: oCurrentUser.ID,
           assignedTo: this._userDisplayName(oCurrentUser),
           processor: this._userDisplayName(oCurrentUser),
@@ -4195,6 +4207,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       ? null
       : await this._currentReservationUser(req, Users);
     const oRange = this._reportDateRange(req, filter.fromDate, filter.toDate);
+    const qReportingScope = await this._i2pVisibleRequestIds(req);
     const qScopedRequests = SELECT.from(ProcessRequests).columns("ID");
     const fnApplyRequestFilters = (query) => {
       query.where([
@@ -4202,9 +4215,9 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         "and",
         { ref: ["createdAt"] }, "<=", { val: oRange.toDateTime }
       ]);
-      if (!this._isAdministrator(req)) {
-        query.where({ requesterUser_ID: oCurrentUser.user.ID });
-      }
+      query.where({ ID: { in: qReportingScope } });
+      if (filter.currencyCode) query.where({ currency_code: filter.currencyCode });
+      if (filter.taskFlow) query.where({ ID: { in: SELECT.from(cds.entities('flowmate.reporting').TaskFacts).columns('requestId').where({ taskFlow: filter.taskFlow }) } });
       if (filter.processTypeCode) {
         query.where({ processType_code: filter.processTypeCode });
       }
@@ -4272,22 +4285,11 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         ])
         .groupBy("processorTeam_ID", "processorTeamName")
     );
-    const aOverdueRequestIds = aRequests
-      .filter((oRequest) => ![PROCESS_STATUS.COMPLETED, PROCESS_STATUS.REJECTED].includes(oRequest.status_code) && this._isSlaDeadlineBreached(oRequest, sToday))
-      .map((oRequest) => oRequest.ID);
-    const aOverdueTaskRows = aOverdueRequestIds.length
-      ? await cds.tx(req).run(
-        SELECT.from(ProcessTasks)
-          .columns("ID", "referenceNumber", "taskName", "request_ID", "processorTeamName", "status_code")
-          .where({ request_ID: { in: aOverdueRequestIds } })
-          .where([
-            { ref: ["status_code"] }, "not in", {
-              list: [TASK_STATUS.APPROVED, TASK_STATUS.REJECTED].map((sStatus) => ({ val: sStatus }))
-            }
-          ])
-          .limit(50)
-      )
-      : [];
+    const { query: qBreachedTasks } = await this._i2pFilteredQuery(req, 'TaskFacts', filter);
+    const aOverdueTaskRows = await cds.tx(req).run(qBreachedTasks.where({
+      slaResult: 'SLA_EXCEEDED', isCurrentStep: true, taskStatus: { in: ['OPEN', 'SENT_BACK'] },
+      requestStatus: { not: { in: ['COMPLETED', 'REJECTED', 'CANCELLED', 'SUSPENDED'] } }
+    }).orderBy('slaDueAt', 'ID').limit(50));
     const [aUserActivityRows, aAuditActivityRows] = await Promise.all([
       cds.tx(req).run(
         SELECT.from(this.entities.ProcessHistory)
@@ -4339,22 +4341,22 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         count: Number(oRow.count || oRow.COUNT || 0)
       })).sort((a, b) => b.count - a.count),
       overdueTasks: aOverdueTaskRows.map((oTask) => {
-        const oRequest = mRequests.get(oTask.request_ID) || {};
-        const sDeadline = oRequest.slaDueAt || (oRequest.dueDate ? `${oRequest.dueDate}T00:00:00Z` : null);
+        const oRequest = mRequests.get(oTask.requestId) || {};
+        const sDeadline = oTask.slaDueAt;
         const iOverdueDays = sDeadline
           ? Math.max(0, Math.floor((Date.now() - Date.parse(sDeadline)) / 86400000))
           : 0;
         return {
           ID: oTask.ID,
-          referenceNumber: oTask.referenceNumber,
-          taskName: oTask.taskName,
-          requestId: oTask.request_ID,
+          referenceNumber: oTask.taskReference,
+          taskName: oTask.taskFlow,
+          requestId: oTask.requestId,
           requestNumber: oRequest.referenceNumber,
           requestTitle: oRequest.title,
-          teamName: oTask.processorTeamName || "Unassigned",
-          dueDate: oRequest.dueDate,
+          teamName: oTask.teamName || "Unassigned",
+          dueDate: String(oTask.slaDueAt).slice(0, 10),
           overdueDays: iOverdueDays,
-          statusCode: oTask.status_code
+          statusCode: oTask.taskStatus
         };
       }).sort((a, b) => b.overdueDays - a.overdueDays),
       ...oOverallSla,
@@ -4366,7 +4368,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
     const OverallSlaReport = cds.entities("flowmate.db").OverallSlaReport;
     const qMetrics = SELECT.from(OverallSlaReport)
       .columns(
-        "mainFlowCode", "mainFlowName", "subFlowCode", "subFlowName", "slaResult",
+        "mainFlowCode", "mainFlowName", "subFlowCode", "subFlowName", "slaResult", "currencyCode",
         "count(ID) as volume", "sum(amount) as value"
       )
       .where([
@@ -4374,11 +4376,10 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         "and",
         { ref: ["reportingDate"] }, "<=", { val: oRange.toDateTime }
       ])
-      .groupBy("mainFlowCode", "mainFlowName", "subFlowCode", "subFlowName", "slaResult");
+      .groupBy("mainFlowCode", "mainFlowName", "subFlowCode", "subFlowName", "slaResult", "currencyCode");
 
-    if (!this._isAdministrator(req)) {
-      qMetrics.where({ requesterUserId: oCurrentUser.user.ID });
-    }
+    qMetrics.where({ ID: { in: await this._i2pVisibleRequestIds(req) } });
+    this._applyI2pDashboardDimensions(qMetrics, filter);
     if (filter.processTypeCode) {
       qMetrics.where({ mainFlowCode: filter.processTypeCode });
     }
@@ -4390,6 +4391,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
     }
 
     const aRows = await cds.tx(req).run(qMetrics);
+    const currencies = new Set(aRows.map(row => row.currencyCode || 'Unspecified'));
+    const mixedCurrencies = currencies.size > 1;
     const fnAccumulator = (mainFlowCode = null, mainFlowName = null, subFlowCode = null, subFlowName = null) => ({
       mainFlowCode,
       mainFlowName: mainFlowName || this._reportLabel(mainFlowCode),
@@ -4438,9 +4441,9 @@ module.exports = class FlowmateService extends cds.ApplicationService {
 
     const fnFinalize = (oMetric) => ({
       ...oMetric,
-      value: Number(oMetric.value.toFixed(2)),
-      withinSlaValue: Number(oMetric.withinSlaValue.toFixed(2)),
-      exceededSlaValue: Number(oMetric.exceededSlaValue.toFixed(2)),
+      value: mixedCurrencies ? null : Number(oMetric.value.toFixed(2)),
+      withinSlaValue: mixedCurrencies ? null : Number(oMetric.withinSlaValue.toFixed(2)),
+      exceededSlaValue: mixedCurrencies ? null : Number(oMetric.exceededSlaValue.toFixed(2)),
       withinSlaPercent: oMetric.volume ? Number(((oMetric.withinSlaVolume / oMetric.volume) * 100).toFixed(2)) : 0,
       exceededSlaPercent: oMetric.volume ? Number(((oMetric.exceededSlaVolume / oMetric.volume) * 100).toFixed(2)) : 0
     });
@@ -4449,6 +4452,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       || String(a.subFlowName || "").localeCompare(String(b.subFlowName || ""));
 
     return {
+      valueCurrencyNotice: mixedCurrencies ? 'Select one currency to display financial values. Request volumes include all selected currencies.' : '',
       overallSlaVolume: oTotals.volume,
       overallSlaValue: oTotals.value,
       overallWithinVolume: oTotals.withinSlaVolume,
@@ -4476,9 +4480,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       ])
       .groupBy("mainFlowCode", "mainFlowName", "subFlowCode", "subFlowName");
 
-    if (!this._isAdministrator(req)) {
-      qMetrics.where({ requesterUserId: oCurrentUser.user.ID });
-    }
+    qMetrics.where({ ID: { in: await this._i2pVisibleRequestIds(req) } });
+    this._applyI2pDashboardDimensions(qMetrics, filter);
     if (filter.processTypeCode) {
       qMetrics.where({ mainFlowCode: filter.processTypeCode });
     }
@@ -4559,6 +4562,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
     const iOffset = (iPage - 1) * iPageSize;
     const oRange = this._reportDateRange(req, data.filter?.fromDate, data.filter?.toDate);
     const oCurrentUser = this._isAdministrator(req) ? null : await this._currentReservationUser(req, Users);
+    const qReportingScope = await this._i2pVisibleRequestIds(req);
     const bAverageProcessing = sDashboardKey === "averageprocessing";
     const ReportEntity = bAverageProcessing
       ? cds.entities("flowmate.db").AverageProcessingDaysReport
@@ -4570,7 +4574,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         "and",
         { ref: ["reportingDate"] }, "<=", { val: oRange.toDateTime }
       ]);
-      if (!this._isAdministrator(req)) query.where({ requesterUserId: oCurrentUser.user.ID });
+      query.where({ ID: { in: qReportingScope } });
+      this._applyI2pDashboardDimensions(query, data.filter || {});
       if (data.filter?.processTypeCode) query.where({ mainFlowCode: data.filter.processTypeCode });
       if (data.filter?.subProcessTypeCode) query.where({ subFlowCode: data.filter.subProcessTypeCode });
       if (!bAverageProcessing && data.filter?.statusCode) query.where({ statusCode: data.filter.statusCode });
@@ -4621,7 +4626,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       teams: new Set(["teamWorkload"]),
       trends: new Set(["monthlyTrend", "processBreakdown"]),
       users: new Set(["userActivity"]),
-      audit: new Set(["auditActivity"])
+      audit: new Set(["auditActivity"]),
+      i2p: new Set(["i2pReportChart"])
     };
     const aCharts = Array.isArray(charts) ? charts : [];
     if (aCharts.length > 4) {
@@ -4687,13 +4693,16 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         case "overallsla":
           this._drawPdfKpis(oDocument, [
             ["Transaction Volume", oData.overallSlaVolume],
-            ["Transaction Value", Number(oData.overallSlaValue || 0).toFixed(2)],
+            ["Transaction Value", oData.overallSlaValue == null ? 'Select currency' : Number(oData.overallSlaValue).toFixed(2)],
             ["Within SLA", `${oData.overallWithinPercent}%`],
             ["SLA Exceeded", `${oData.overallExceededPercent}%`]
           ]);
           fnDrawChartOrFallback("overallSlaVolume", "SLA Volume by Main Flow", () =>
             this._drawPdfSlaBars(oDocument, "SLA Volume by Main Flow", oData.mainFlowSlaMetrics, "withinSlaVolume", "exceededSlaVolume"));
-          fnDrawChartOrFallback("overallSlaValue", "SLA Value by Main Flow", () =>
+          if (oData.valueCurrencyNotice) {
+            oDocument.font('Helvetica').fontSize(10).fillColor('#475569').text(oData.valueCurrencyNotice, 42, oDocument.y, { width: 750 });
+            oDocument.moveDown();
+          } else fnDrawChartOrFallback("overallSlaValue", "SLA Value by Main Flow", () =>
             this._drawPdfSlaBars(oDocument, "SLA Value by Main Flow", oData.mainFlowSlaMetrics, "withinSlaValue", "exceededSlaValue"));
           this._drawPdfTable(oDocument, "SLA Performance by Sub Flow", oData.subFlowSlaMetrics, [
             ["Main Flow", "mainFlowName", 105], ["Sub Flow", "subFlowName", 130],
@@ -6983,6 +6992,10 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
       const sEmail = this._userEmail(approver);
       const task = {
         ID: sTaskId,
+        assignedAt: this._now(),
+        slaStartedAt: request.slaStartedAt || null,
+        slaDueAt: request.slaDueAt || null,
+        slaDaysSnapshot: request.reportingSlaDays ?? null,
         referenceNumber: sReferenceNumber,
         request_ID: request.ID,
         assignedUser_ID: approver.ID,
@@ -7500,10 +7513,13 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
       ? (sAutoDecision === "REJECTED" ? TASK_STATUS.REJECTED : TASK_STATUS.APPROVED)
       : TASK_STATUS.OPEN;
 
+    const reportingTiming = await this._i2pTaskTiming(req, request, step);
+
 
     await cds.tx(req).run(
       INSERT.into(this.entities.ProcessTasks).entries({
         ID: sTaskId,
+        ...reportingTiming,
         referenceNumber: sReferenceNumber,
         request_ID: requestId,
         assignedUser_ID: oTaskOwnership.assignedUser_ID,
@@ -7725,6 +7741,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
     await cds.tx(req).run(
       UPDATE(this.entities.ProcessTasks, task.ID).set({
         assignedUser_ID: ownership.assignedUser_ID,
+        assignedAt: this._now(),
         processorUser_ID: ownership.processorUser_ID,
         processorTeam_ID: ownership.processorTeam_ID,
         processorTeamName: ownership.processorTeamName,
@@ -8634,3 +8651,4 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
   }
 };
 Object.assign(module.exports.prototype, require("./lib/loa-workflow")(LOA_AMOUNT_SOURCE_FIELD));
+Object.assign(module.exports.prototype, require("./lib/i2p-reporting"));

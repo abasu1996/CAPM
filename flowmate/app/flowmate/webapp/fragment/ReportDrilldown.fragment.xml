@@ -1,5 +1,5 @@
 <core:FragmentDefinition xmlns="sap.m" xmlns:core="sap.ui.core">
-    <Dialog id="reportDrilldownDialog" contentWidth="92rem" contentHeight="38rem" resizable="true" draggable="true">
+    <Dialog id="reportDrilldownDialog" class="flowmateReportActivityDialog" contentWidth="92rem" contentHeight="38rem" resizable="true" draggable="true">
         <customHeader>
             <OverflowToolbar>
                 <Title text="{drilldown>/title}" />
@@ -8,7 +8,7 @@
             </OverflowToolbar>
         </customHeader>
         <content>
-            <Table busy="{drilldown>/busy}" noDataText="{i18n>noDrilldownRequestsText}" items="{drilldown>/rows}" sticky="ColumnHeaders">
+            <Table class="flowmateReportDataTable" alternateRowColors="true" busy="{drilldown>/busy}" noDataText="{i18n>noDrilldownRequestsText}" items="{drilldown>/rows}" sticky="ColumnHeaders">
                 <columns>
                     <Column width="10rem"><Text text="{i18n>requestIdLabel}" /></Column>
                     <Column width="14rem"><Text text="{i18n>requestTitleLabel}" /></Column>
@@ -24,15 +24,15 @@
                 <items>
                     <ColumnListItem>
                         <cells>
-                            <Link text="{drilldown>requestReference}" press=".onDrilldownRequestPress" />
+                            <Link class="flowmateReportReference" text="{drilldown>requestReference}" tooltip="Open this request" press=".onDrilldownRequestPress" />
                             <Text text="{drilldown>requestTitle}" maxLines="2" />
                             <Text text="{drilldown>mainFlowName}" />
                             <Text text="{drilldown>subFlowName}" />
                             <ObjectNumber number="{drilldown>amount}" visible="{drilldown>/isSla}" />
-                            <ObjectStatus text="{drilldown>statusCode}" />
+                            <ObjectStatus class="flowmateReportStatus" text="{path: 'drilldown>statusCode', formatter: '.formatStatusText'}" state="{path: 'drilldown>statusCode', formatter: '.formatStatusState'}" inverted="true" />
                             <Text text="{drilldown>createdAt}" />
                             <Text text="{drilldown>completedAt}" />
-                            <ObjectStatus text="{drilldown>slaResult}" state="{= ${drilldown>slaResult} === 'SLA_EXCEEDED' ? 'Error' : (${drilldown>slaResult} === 'WITHIN_SLA' ? 'Success' : 'None') }" visible="{drilldown>/isSla}" />
+                            <ObjectStatus class="flowmateReportStatus" text="{path: 'drilldown>slaResult', formatter: '.formatStatusText'}" inverted="true" icon="{= ${drilldown>slaResult} === 'SLA_EXCEEDED' ? 'sap-icon://lateness' : (${drilldown>slaResult} === 'WITHIN_SLA' ? 'sap-icon://accept' : 'sap-icon://information') }" state="{= ${drilldown>slaResult} === 'SLA_EXCEEDED' ? 'Error' : (${drilldown>slaResult} === 'WITHIN_SLA' ? 'Success' : 'None') }" visible="{drilldown>/isSla}" />
                             <ObjectNumber number="{drilldown>processingDays}" unit="{i18n>daysScale}" visible="{drilldown>/isProcessing}" />
                         </cells>
                     </ColumnListItem>
@@ -43,7 +43,7 @@
             <Button text="{i18n>previousPageButton}" icon="sap-icon://navigation-left-arrow" enabled="{drilldown>/hasPrevious}" press=".onDrilldownPrevious" />
             <Button text="{= ${i18n>pageLabel} + ' ' + ${drilldown>/page} }" enabled="false" />
             <Button text="{i18n>nextPageButton}" icon="sap-icon://navigation-right-arrow" iconFirst="false" enabled="{drilldown>/hasNext}" press=".onDrilldownNext" />
-            <Button text="{i18n>closeButton}" press=".onCloseReportDrilldown" />
+            <Button text="{i18n>closeButton}" icon="sap-icon://decline" type="Emphasized" press=".onCloseReportDrilldown" />
         </buttons>
     </Dialog>
 </core:FragmentDefinition>

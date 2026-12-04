@@ -1,8 +1,8 @@
 sap.ui.define([
     "flowmate/controller/BaseController",
     "sap/ui/model/json/JSONModel",
-    "sap/m/MessageBox"
-], (BaseController, JSONModel, MessageBox) => {
+    "sap/m/MessageBox", "flowmate/model/reportPresentation", "sap/ui/model/Filter"
+], (BaseController, JSONModel, MessageBox, reportPresentation, Filter) => {
     "use strict";
 
     return BaseController.extend("flowmate.controller.Reports", {
@@ -14,6 +14,17 @@ sap.ui.define([
                 selectedDashboard: "operational",
                 selectedDashboardTitle: this.getText("operationalDashboardTitle"),
                 dashboards: [
+                    { key: "fdd:category", title: "Category-wise View", description: "Current workflow stages and request volumes", icon: "sap-icon://business-objects-mobile" },
+                    { key: "fdd:volume", title: "Volume and Status", description: "Main, sub and task flow status volumes", icon: "sap-icon://vertical-bar-chart" },
+                    { key: "fdd:transactions", title: "Transaction List and Activity Details", description: "Filter requests and inspect their workflow audit trail", icon: "sap-icon://list" },
+                    { key: "fdd:master", title: "I2P Master Report", description: "Invoice, vendor, workflow, SLA and aging details", icon: "sap-icon://table-view" },
+                    { key: "fdd:invoice", title: "Invoice Status Report", description: "Invoice processing and current pending ownership", icon: "sap-icon://receipt" },
+                    { key: "fdd:aging", title: "AP Aging Report", description: "Invoice aging from 1–30 to more than 365 days", icon: "sap-icon://history" },
+                    { key: "fdd:workflow", title: "Workflow and SLA Report", description: "Step-wise activity, ownership and SLA details", icon: "sap-icon://workflow-tasks" },
+                    { key: "fdd:users", title: "User-wise Volume and Status", description: "Distinct requests and tasks handled by each user", icon: "sap-icon://employee" },
+                    { key: "fdd:treasury", title: "Treasury Confirmation Report", description: "Treasury requests, account and beneficiary information", icon: "sap-icon://money-bills" },
+                    { key: "fdd:wht", title: "WHT Clearance Status Report", description: "Clearance requests, vendors and payment details", icon: "sap-icon://accounting-document-verification" },
+                    { key: "fdd:breached", title: "SLA Breached Tasks", description: "Active breached tasks and processor reminders", icon: "sap-icon://lateness" },
                     { key: "overallSla", title: this.getText("overallSlaDashboardTitle"), description: this.getText("overallSlaDashboardDescription"), icon: "sap-icon://business-objects-experience" },
                     { key: "averageProcessing", title: this.getText("averageProcessingDashboardTitle"), description: this.getText("averageProcessingDashboardDescription"), icon: "sap-icon://history" },
                     { key: "operational", title: this.getText("operationalDashboardTitle"), description: this.getText("operationalDashboardDescription"), icon: "sap-icon://business-objects-experience" },
@@ -28,7 +39,7 @@ sap.ui.define([
                     toDate: oTo,
                     processTypeCode: "",
                     subProcessTypeCode: "",
-                    statusCode: ""
+                    statusCode: "", taskFlow: "", currencyCode: ""
                 },
                 totalRequests: 0,
                 openRequests: 0,
@@ -58,6 +69,13 @@ sap.ui.define([
                 subFlowProcessingMetrics: [],
                 loaded: false
             }), "reports");
+            this.getView().getModel("reports").setSizeLimit(5000);
+            const catalogue = this.getView().getModel("reports");
+            catalogue.setProperty("/catalogueGroup", "all");
+            catalogue.setProperty("/dashboards", catalogue.getProperty("/dashboards").map(item => {
+                const detailed = item.key.startsWith("fdd:") && !["fdd:category", "fdd:volume"].includes(item.key);
+                return { ...item, group: detailed ? "reports" : "dashboards", actionLabel: detailed ? "Open detailed report" : "Explore dashboard", tone: reportPresentation.catalogueTone(item.key) };
+            }));
             this.getView().setModel(new JSONModel({
                 title: "",
                 dashboardKey: "",
@@ -91,12 +109,35 @@ sap.ui.define([
         onShowDashboardCatalogue() {
             this._showCatalogue();
         },
+        onCatalogueFilterChange() {
+            const group = this.getView().getModel("reports").getProperty("/catalogueGroup");
+            this.byId("reportCatalogueTiles").getBinding("items").filter(group === "all" ? [] : [new Filter("group", "EQ", group)]);
+        },
+        _styleReportCharts() {
+            const model = this.getView().getModel("reports");
+            for (const [id, path, dimension, type, semantic, sla] of [
+                ["statusBreakdownChart", "statusBreakdown", "Status", "donut", true],
+                ["operationalProcessChart", "processBreakdown", "Process", "column"],
+                ["teamWorkloadChart", "teamWorkload", "Team", "bar"],
+                ["monthlyTrendChart", "monthlyTrend", "Month", "line"],
+                ["trendProcessChart", "processBreakdown", "Process", "column"],
+                ["userActivityChart", "userActivity", "User", "bar"],
+                ["auditActivityChart", "auditActivity", "Action", "column"],
+                ["overallSlaVolumeChart", "mainFlowSlaMetrics", "Main Flow", "stacked_column", false, true],
+                ["overallSlaValueChart", "mainFlowSlaMetrics", "Main Flow", "stacked_column", false, true],
+                ["averageProcessingChart", "mainFlowProcessingMetrics", "Main Flow", "column"]
+            ]) this.byId(id)?.setVizProperties(reportPresentation.chartProperties({ rows: model.getProperty(`/${path}`) || [], dimension, type, semantic, sla }));
+        },
 
         _showCatalogue() {
             this.getView().getModel("reports").setProperty("/catalogueVisible", true);
         },
 
         _openDashboard(sKey) {
+            if (sKey?.startsWith("fdd:")) {
+                this.navTo("RouteFddReports", { reportKey: sKey.slice(4) });
+                return;
+            }
             const oModel = this.getView().getModel("reports");
             const oDashboard = oModel.getProperty("/dashboards").find((oItem) => oItem.key === sKey);
             if (!oDashboard) {
@@ -124,7 +165,7 @@ sap.ui.define([
                 toDate: oTo,
                 processTypeCode: "",
                 subProcessTypeCode: "",
-                statusCode: ""
+                statusCode: "", taskFlow: "", currencyCode: ""
             });
             this._loadDashboard();
         },
@@ -149,7 +190,8 @@ sap.ui.define([
                         toDate: this._formatDate(oFilters.toDate),
                         processTypeCode: oFilters.processTypeCode || null,
                         subProcessTypeCode: oFilters.subProcessTypeCode || null,
-                        statusCode: oFilters.statusCode || null
+                        statusCode: oFilters.statusCode || null,
+                        taskFlow: oFilters.taskFlow || null, currencyCode: oFilters.currencyCode || null
                     },
                     charts: this._collectVisibleChartSnapshots()
                 });
@@ -217,6 +259,12 @@ sap.ui.define([
             }
         },
 
+        onOpenBreachedTaskReport() {
+            const f = this.getView().getModel("reports").getProperty("/filters");
+            this.navTo("RouteFddReports", { reportKey: "breached", "?query": { filter: JSON.stringify({ ...f,
+                fromDate: this._formatDate(f.fromDate), toDate: this._formatDate(f.toDate) }) } });
+        },
+
         async onReportKpiPress(oEvent) {
             const oSource = oEvent.getSource();
             const oReportsModel = this.getView().getModel("reports");
@@ -277,7 +325,8 @@ sap.ui.define([
                         toDate: this._formatDate(oFilters.toDate),
                         processTypeCode: oFilters.processTypeCode || null,
                         subProcessTypeCode: oFilters.subProcessTypeCode || null,
-                        statusCode: oFilters.statusCode || null
+                        statusCode: oFilters.statusCode || null,
+                        taskFlow: oFilters.taskFlow || null, currencyCode: oFilters.currencyCode || null
                     }
                 });
                 const oData = oResult.value || oResult;
@@ -315,7 +364,8 @@ sap.ui.define([
                         toDate: this._formatDate(oFilters.toDate),
                         processTypeCode: oFilters.processTypeCode || null,
                         subProcessTypeCode: oFilters.subProcessTypeCode || null,
-                        statusCode: oFilters.statusCode || null
+                        statusCode: oFilters.statusCode || null,
+                        taskFlow: oFilters.taskFlow || null, currencyCode: oFilters.currencyCode || null
                     }
                 });
                 oModel.setData({
@@ -324,6 +374,13 @@ sap.ui.define([
                     ...(oResult.value || oResult),
                     loaded: true
                 });
+                const oFlows = await this.callAction("getI2pTaskFlows", { filter: {
+                    fromDate: this._formatDate(oFilters.fromDate), toDate: this._formatDate(oFilters.toDate),
+                    periodBasis: oModel.getProperty("/selectedDashboard") === "averageProcessing" ? "COMPLETED" : null,
+                    processTypeCode: oFilters.processTypeCode || null, subProcessTypeCode: oFilters.subProcessTypeCode || null
+                } });
+                oModel.setProperty("/taskFlows", oFlows.value || oFlows || []);
+                this._styleReportCharts();
                 return true;
             } catch (oError) {
                 MessageBox.error(this.getErrorMessage(oError, this.getText("reportsLoadFailed")));
