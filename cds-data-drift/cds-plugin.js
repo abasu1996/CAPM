@@ -11,5 +11,5 @@ Object.assign(cds.env.dataDrift, {
   maxReportedRows: cds.env.dataDrift.maxReportedRows || 100,
   emptyStringEqualsNull: cds.env.dataDrift.emptyStringEqualsNull !== false
 });
-
+//CDS-data-drift plugin name is defined here which will be used in the CAPM configuration file.
 module.exports = { name: "cds-data-drift" };
