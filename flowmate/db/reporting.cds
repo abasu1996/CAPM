@@ -4,7 +4,7 @@ using { flowmate.db as db } from './schema';
 
 // These are read-only views. No reporting seeds or copies of transactional data.
 view StepSettings as select from db.ProcessStepConfig {
-    key subProcessType.code as subFlowCode,
+    key subProcessType.code  as subFlowCode,
     key stepNo,
         min(slaDays) as slaDays : Integer,
         min(reportingCategory) as reportingCategory : String(40),

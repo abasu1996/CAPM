@@ -56,7 +56,9 @@ sap.ui.define([
         _filterSubFlows() {
             const model = this.getView().getModel("report");
             const code = model.getProperty("/filters/processTypeCode");
-            this.byId("reportSubFlow").getBinding("items")?.filter(code ? [new Filter("processType_code", FilterOperator.EQ, code)] : []);
+            const filters = [new Filter("isActive", FilterOperator.EQ, true)];
+            if (code) filters.push(new Filter("processType_code", FilterOperator.EQ, code));
+            this.byId("reportSubFlow").getBinding("items")?.filter(filters, "Application");
         },
         onPrevious() { const m = this.getView().getModel("report"); m.setProperty("/page", Math.max(1, m.getProperty("/page") - 1)); return this._load(); },
         onNext() { const m = this.getView().getModel("report"); m.setProperty("/page", m.getProperty("/page") + 1); return this._load(); },
