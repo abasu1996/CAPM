@@ -122,8 +122,6 @@ sap.ui.define([
                 ["teamWorkloadChart", "teamWorkload", "Team", "bar"],
                 ["monthlyTrendChart", "monthlyTrend", "Month", "line"],
                 ["trendProcessChart", "processBreakdown", "Process", "column"],
-                ["userActivityChart", "userActivity", "User", "bar"],
-                ["auditActivityChart", "auditActivity", "Action", "column"],
                 ["overallSlaVolumeChart", "mainFlowSlaMetrics", "Main Flow", "stacked_column", false, true],
                 ["overallSlaValueChart", "mainFlowSlaMetrics", "Main Flow", "stacked_column", false, true],
                 ["averageProcessingChart", "mainFlowProcessingMetrics", "Main Flow", "column"]
@@ -139,6 +137,10 @@ sap.ui.define([
         },
 
         _openDashboard(sKey) {
+            if (sKey === "users" || sKey === "audit") {
+                this.navTo("RouteFddReports", { reportKey: sKey === "users" ? "useractivity" : "auditactivity" });
+                return;
+            }
             if (sKey?.startsWith("fdd:")) {
                 this.navTo("RouteFddReports", { reportKey: sKey.slice(4) });
                 return;
@@ -213,8 +215,6 @@ sap.ui.define([
                 teamWorkloadChart: ["teamWorkload", this.getText("teamWorkloadTitle")],
                 monthlyTrendChart: ["monthlyTrend", this.getText("requestTrendTitle")],
                 trendProcessChart: ["processBreakdown", this.getText("requestsByProcessTitle")],
-                userActivityChart: ["userActivity", this.getText("activityByUserTitle")],
-                auditActivityChart: ["auditActivity", this.getText("activityByActionTitle")],
                 overallSlaVolumeChart: ["overallSlaVolume", this.getText("overallSlaVolumeChartTitle")],
                 overallSlaValueChart: ["overallSlaValue", this.getText("overallSlaValueChartTitle")],
                 averageProcessingChart: ["averageProcessing", this.getText("averageProcessingChartTitle")]

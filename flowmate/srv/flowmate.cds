@@ -22,6 +22,10 @@ service FlowmateService {
         statusGroup     : String(30);
         taskStatus      : String(20);
         periodBasis     : String(20);
+        actor           : String(100);
+        action          : String(50);
+        actionGroup     : String(20);
+        missingActor    : Boolean;
     }
     type I2pReportColumn { ![key] : String(40); label : String(100); type : String(15); }
     type I2pReportRow {
@@ -50,10 +54,15 @@ service FlowmateService {
         inProgressVolume : Integer; pendingVolume : Integer; rejectedVolume : Integer;
         actor : String(100); action : String(50); oldStatus : String(30); newStatus : String(30); remarks : LargeString;
         canNotifyProcessor : Boolean;
+        actorName : String(160); actorEmail : String(255); lastAt : Timestamp;
+        eventCount : Integer; requestCount : Integer; approvedCount : Integer;
+        rejectedCount : Integer; sentBackCount : Integer; assignmentCount : Integer;
     }
     type I2pReportResult {
         title : String(150); note : String(2000); total : Integer; page : Integer; pageSize : Integer;
         columns : many I2pReportColumn; rows : many I2pReportRow;
+        summary : { eventCount : Integer; requestCount : Integer; userCount : Integer; lastAt : Timestamp; };
+        actionOptions : many { ![key] : String(50); label : String(100); };
     }
     type I2pReportFile { fileName : String(150); mimeType : String(100); content : LargeString; }
     action getI2pReport(reportKey: String(30), filter: ReportFilter, page: Integer, pageSize: Integer) returns I2pReportResult;

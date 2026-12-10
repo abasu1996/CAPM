@@ -130,9 +130,35 @@
 
                     <VBox visible="{= ${reports>/selectedDashboard} === 'trends' }"><HBox class="flowmateReportChartRow" wrap="Wrap"><VBox class="flowmateSurface flowmateReportChartCard"><Title class="flowmateReportCardTitle" text="{i18n>requestTrendTitle}" /><viz:VizFrame id="monthlyTrendChart" height="22rem" width="100%" vizType="line"><viz:dataset><viz.data:FlattenedDataset data="{reports>/monthlyTrend}"><viz.data:dimensions><viz.data:DimensionDefinition name="Month" value="{reports>label}" /></viz.data:dimensions><viz.data:measures><viz.data:MeasureDefinition name="Requests" value="{reports>count}" /></viz.data:measures></viz.data:FlattenedDataset></viz:dataset><viz:feeds><viz.feeds:FeedItem uid="valueAxis" type="Measure" values="Requests" /><viz.feeds:FeedItem uid="categoryAxis" type="Dimension" values="Month" /></viz:feeds></viz:VizFrame></VBox><VBox class="flowmateSurface flowmateReportChartCard"><Title class="flowmateReportCardTitle" text="{i18n>requestsByProcessTitle}" /><viz:VizFrame id="trendProcessChart" height="22rem" width="100%" vizType="column"><viz:dataset><viz.data:FlattenedDataset data="{reports>/processBreakdown}"><viz.data:dimensions><viz.data:DimensionDefinition name="Process" value="{reports>label}" /></viz.data:dimensions><viz.data:measures><viz.data:MeasureDefinition name="Requests" value="{reports>count}" /></viz.data:measures></viz.data:FlattenedDataset></viz:dataset><viz:feeds><viz.feeds:FeedItem uid="valueAxis" type="Measure" values="Requests" /><viz.feeds:FeedItem uid="categoryAxis" type="Dimension" values="Process" /></viz:feeds></viz:VizFrame></VBox></HBox></VBox>
 
-                    <VBox visible="{= ${reports>/selectedDashboard} === 'users' }" class="flowmateSurface flowmateReportChartCard"><Title class="flowmateReportCardTitle" text="{i18n>activityByUserTitle}" /><viz:VizFrame id="userActivityChart" height="24rem" width="100%" vizType="bar"><viz:dataset><viz.data:FlattenedDataset data="{reports>/userActivity}"><viz.data:dimensions><viz.data:DimensionDefinition name="User" value="{reports>label}" /></viz.data:dimensions><viz.data:measures><viz.data:MeasureDefinition name="Activities" value="{reports>count}" /></viz.data:measures></viz.data:FlattenedDataset></viz:dataset><viz:feeds><viz.feeds:FeedItem uid="valueAxis" type="Measure" values="Activities" /><viz.feeds:FeedItem uid="categoryAxis" type="Dimension" values="User" /></viz:feeds></viz:VizFrame></VBox>
+                    <VBox visible="{= ${reports>/selectedDashboard} === 'users' }" class="flowmateSurface flowmateReportChartCard">
+                        <Title class="flowmateReportCardTitle" text="{i18n>activityByUserTitle}" />
+                        <Table id="userActivityTable" class="flowmateReportDataTable" alternateRowColors="true" sticky="ColumnHeaders"
+                            growing="true" growingThreshold="50" items="{reports>/userActivity}" noDataText="{i18n>noReportActivityText}">
+                            <columns>
+                                <Column><Text text="{i18n>activityUserColumn}" /></Column>
+                                <Column hAlign="End" width="10rem"><Text text="{i18n>activityCountColumn}" /></Column>
+                            </columns>
+                            <items><ColumnListItem><cells>
+                                <Text text="{reports>label}" wrapping="true" />
+                                <ObjectNumber number="{path: 'reports>count', type: 'sap.ui.model.type.Integer'}" emphasized="false" />
+                            </cells></ColumnListItem></items>
+                        </Table>
+                    </VBox>
 
-                    <VBox visible="{= ${reports>/selectedDashboard} === 'audit' }" class="flowmateSurface flowmateReportChartCard"><Title class="flowmateReportCardTitle" text="{i18n>activityByActionTitle}" /><viz:VizFrame id="auditActivityChart" height="24rem" width="100%" vizType="column"><viz:dataset><viz.data:FlattenedDataset data="{reports>/auditActivity}"><viz.data:dimensions><viz.data:DimensionDefinition name="Action" value="{reports>label}" /></viz.data:dimensions><viz.data:measures><viz.data:MeasureDefinition name="Events" value="{reports>count}" /></viz.data:measures></viz.data:FlattenedDataset></viz:dataset><viz:feeds><viz.feeds:FeedItem uid="valueAxis" type="Measure" values="Events" /><viz.feeds:FeedItem uid="categoryAxis" type="Dimension" values="Action" /></viz:feeds></viz:VizFrame></VBox>
+                    <VBox visible="{= ${reports>/selectedDashboard} === 'audit' }" class="flowmateSurface flowmateReportChartCard">
+                        <Title class="flowmateReportCardTitle" text="{i18n>activityByActionTitle}" />
+                        <Table id="auditActivityTable" class="flowmateReportDataTable" alternateRowColors="true" sticky="ColumnHeaders"
+                            growing="true" growingThreshold="50" items="{reports>/auditActivity}" noDataText="{i18n>noReportActivityText}">
+                            <columns>
+                                <Column><Text text="{i18n>actionLabel}" /></Column>
+                                <Column hAlign="End" width="10rem"><Text text="{i18n>auditEventCountColumn}" /></Column>
+                            </columns>
+                            <items><ColumnListItem><cells>
+                                <Text text="{reports>label}" tooltip="{reports>code}" wrapping="true" />
+                                <ObjectNumber number="{path: 'reports>count', type: 'sap.ui.model.type.Integer'}" emphasized="false" />
+                            </cells></ColumnListItem></items>
+                        </Table>
+                    </VBox>
                 </VBox>
             </VBox>
         </f:content>

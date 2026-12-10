@@ -296,6 +296,41 @@ test('aggregate dashboard PDF includes the submitted SVG chart and filtered repo
   await assert.rejects(() => cds.tx(invalid, () => service._exportI2pReport(invalid)), { code: 400 });
 });
 
+test('User Activity and Audit Activity use tables in the UI and paginate all rows in PDF', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const view = fs.readFileSync(path.join(__dirname, '../app/flowmate/webapp/view/Reports.view.xml'), 'utf8');
+  const controller = fs.readFileSync(path.join(__dirname, '../app/flowmate/webapp/controller/Reports.controller.js'), 'utf8');
+  const rows = Array.from({ length: 60 }, (_, i) => ({ code: 'EVENT_' + i, label: 'Activity row ' + i, count: i + 1 }));
+  for (const [key, tableId, property, heading] of [
+    ['users', 'userActivityTable', 'userActivity', 'User'],
+    ['audit', 'auditActivityTable', 'auditActivity', 'Action']
+  ]) {
+    assert.match(view, new RegExp('<Table id="' + tableId + '"'));
+    assert.doesNotMatch(view + controller, new RegExp(property + 'Chart'));
+    const tables = [];
+    const renderer = { ...service,
+      _drawPdfBars() { assert.fail('Activity exports must not fall back to bar charts'); },
+      _drawPdfSvgChart() { assert.fail('Activity exports must not render chart snapshots'); },
+      _drawPdfTable(doc, title, data, columns) {
+        tables.push({ data, columns });
+        return service._drawPdfTable(doc, title, data, columns);
+      } };
+    const result = await renderer._renderReportDashboardPdf(key, { [property]: rows },
+      { fromDateTime: day(-30), toDateTime: day(0) });
+    assert.equal(tables.length, 1);
+    assert.equal(tables[0].data.length, 60);
+    assert.equal(tables[0].columns[0][0], heading);
+    assert.deepEqual(tables[0].columns.map(c => c[1]), ['label', 'count']);
+    const pages = (result.content.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
+    assert.ok(pages >= 3 && pages <= 5, key + ': ' + pages);
+    if (process.env.I2P_ACTIVITY_PDF_DIR) fs.writeFileSync(path.join(process.env.I2P_ACTIVITY_PDF_DIR, key + '.pdf'), result.content);
+    const empty = await renderer._renderReportDashboardPdf(key, { [property]: [] },
+      { fromDateTime: day(-30), toDateTime: day(0) });
+    assert.equal((empty.content.toString('latin1').match(/\/Type \/Page\b/g) || []).length, 1);
+  }
+});
+
 test('invoice eligibility renders valid HANA SQL without parameterized IS comparisons', async () => {
   let captured;
   const instrumented = { ...service, async _i2pFilteredQuery(...args) {
@@ -312,4 +347,86 @@ test('invoice eligibility renders valid HANA SQL without parameterized IS compar
   assert.match(sql, /invoiceNumber/i);
   assert.match(sql, /invoiceDate/i);
   assert.doesNotMatch(sql, /\bis(?: not)? \?/i);
+});
+
+test('interactive activity reports share event-date scope, exact action counts and private request access', async () => {
+  const entries = [
+    { ID: id(801), request_ID: id(1), actor: 'alice@example.test', action: 'APPROVED', oldStatus: 'OPEN', newStatus: 'APPROVED' },
+    { ID: id(802), request_ID: id(1), actor: 'alice@example.test', action: 'SENT_BACK', oldStatus: 'OPEN', newStatus: 'SENT_BACK', remarks: 'Please clarify invoice' },
+    { ID: id(803), request_ID: id(1), actor: 'alice@example.test', action: 'TASK_PROCESSOR_ASSIGNED' },
+    { ID: id(804), request_ID: id(3), actor: 'bob@example.test', action: 'REJECTED' },
+    { ID: id(805), request_ID: id(4), actor: 'bob@example.test', action: 'DRAFT_SAVED' }
+  ].map(row => ({ ...row, createdAt: day(-1), stepNo: 2 }));
+  const previousMaster = service.master;
+  const previousUsers = service.masterEntities.Users;
+  service.masterEntities.Users = 'flowmate.db.Users';
+  service.master = { run: async () => [{ ID: id(900), email: 'alice@example.test', displayName: 'Alice Example', userPrincipalName: 'alice@example.test' }] };
+  await db.run(INSERT.into('flowmate.db.ProcessHistory').entries(entries));
+  try {
+    const period = { fromDate: day(-2).slice(0, 10), toDate: day(0).slice(0, 10) };
+    const users = await read('useractivity', period);
+    assert.equal(users.total, 2);
+    assert.equal(users.summary.eventCount, 5);
+    assert.equal(users.summary.requestCount, 3);
+    const alice = users.rows.find(r => r.actor === 'alice@example.test');
+    assert.equal(alice.actorName, 'Alice Example');
+    assert.equal(alice.actorEmail, 'alice@example.test');
+    assert.equal(alice.eventCount, 3);
+    assert.equal(alice.requestCount, 1);
+    assert.equal(alice.approvedCount, 1);
+    assert.equal(alice.sentBackCount, 1);
+    assert.equal(alice.assignmentCount, 1);
+    const drill = await read('activityevents', { ...period, actor: alice.actor });
+    assert.equal(drill.total, alice.eventCount);
+    assert.ok(drill.rows.every(r => r.requestReference === 'REQ-1'));
+    assert.equal((await read('activityevents', { ...period, userId: id(900) })).total, 3);
+    const approval = await read('activityevents', { ...period, actor: alice.actor, actionGroup: 'APPROVAL' });
+    assert.equal(approval.total, alice.approvedCount);
+    const restricted = await read('activityevents', period, {}, request(false));
+    assert.equal(restricted.total, 3);
+    assert.ok(restricted.rows.every(r => r.requestId === id(1)));
+    assert.equal((await read('activityevents', { ...period, actor: 'bob@example.test' }, {}, request(false))).total, 0);
+    assert.equal((await read('activityevents', { ...period, action: 'SENT_BACK', search: 'clarify' })).total, 1);
+    const next = await read('activityevents', period, { page: 2, pageSize: 10 });
+    assert.equal(next.total, 5);
+    assert.equal(next.rows.length, 0);
+    const audit = await read('auditactivity', period);
+    assert.equal(audit.rows.reduce((sum, row) => sum + row.eventCount, 0), users.summary.eventCount);
+    const req = request();
+    req.data = { reportKey: 'activityevents', format: 'csv', filter: { ...period, actor: alice.actor }, columns: ['action', 'actorName'] };
+    const csv = Buffer.from((await cds.tx(req, () => service._exportI2pReport(req))).content, 'base64').toString();
+    assert.equal(csv.split('\r\n').length, 4);
+    assert.ok(csv.includes('Alice Example') && !csv.includes('REJECTED'));
+  } finally {
+    service.master = previousMaster;
+    service.masterEntities.Users = previousUsers;
+    await db.run(cds.ql.DELETE.from('flowmate.db.ProcessHistory').where({ ID: { in: entries.map(e => e.ID) } }));
+  }
+});
+
+test('activity drilldown links preserve filters, distinguish users and select exact action groups', () => {
+  const fs = require('node:fs'), vm = require('node:vm');
+  let controller;
+  vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname, '../app/flowmate/webapp/controller/FddReports.controller.js'), 'utf8'), {
+    sap: { ui: { define(deps, factory) {
+      controller = factory(...deps.map(dep => dep.endsWith('/BaseController') ? { extend: (_, methods) => methods }
+        : dep.endsWith('/reportPresentation') ? { utcTimestamp: () => '' } : {}));
+    } } }
+  });
+  let navigation;
+  const ctx = { _filter: () => ({ fromDate: '2026-12-01', toDate: '2026-12-10', processTypeCode: 'PO', action: 'APPROVED' }),
+    getView: () => ({ getModel: () => ({ getProperty: () => 'useractivity' }) }),
+    navTo: (route, args) => { navigation = { route, ...args }; } };
+  controller._openActivityEvents.call(ctx, { actor: 'alice@example.test' }, 'SENT_BACK');
+  let filter = JSON.parse(navigation['?query'].filter);
+  assert.equal(navigation.reportKey, 'activityevents');
+  assert.equal(filter.actor, 'alice@example.test');
+  assert.equal(filter.processTypeCode, 'PO');
+  assert.equal(filter.actionGroup, 'SENT_BACK');
+  assert.equal(filter.action, null);
+  controller._openActivityEvents.call(ctx, { actor: null });
+  filter = JSON.parse(navigation['?query'].filter);
+  assert.equal(filter.missingActor, true);
+  assert.equal(controller._activityAction('LOA_APPROVED').state, 'Success');
+  assert.equal(controller._activityAction('SENT_BACK').state, 'Warning');
 });

@@ -4751,12 +4751,14 @@ module.exports = class FlowmateService extends cds.ApplicationService {
             this._drawPdfBars(oDocument, "Requests by Process Type", oData.processBreakdown));
           break;
         case "users":
-          fnDrawChartOrFallback("userActivity", "Recorded Activities by User", () =>
-            this._drawPdfBars(oDocument, "Recorded Activities by User", oData.userActivity));
+          this._drawPdfTable(oDocument, "Recorded Activities by User", oData.userActivity, [
+            ["User", "label", 560], ["Activities", "count", 150]
+          ]);
           break;
         case "audit":
-          fnDrawChartOrFallback("auditActivity", "Audit Events by Action", () =>
-            this._drawPdfBars(oDocument, "Audit Events by Action", oData.auditActivity));
+          this._drawPdfTable(oDocument, "Audit Events by Action", oData.auditActivity, [
+            ["Action", "label", 560], ["Events", "count", 150]
+          ]);
           break;
         default:
           this._drawPdfKpis(oDocument, [
@@ -8675,3 +8677,4 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
 };
 Object.assign(module.exports.prototype, require("./lib/loa-workflow")(LOA_AMOUNT_SOURCE_FIELD));
 Object.assign(module.exports.prototype, require("./lib/i2p-reporting"));
+Object.assign(module.exports.prototype, require("./lib/activity-reporting"));

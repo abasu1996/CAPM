@@ -31,15 +31,24 @@ const LABELS = {
   debitAccountName: 'Debit Account Name', debitAccountNumber: 'Debit Account Number', beneficiary: 'Beneficiary', userDivisionRep: 'User Division Rep',
   groupLabel: 'Category', volume: 'Request Volume', taskVolume: 'Task Volume', receivedVolume: 'Received', completedVolume: 'Completed',
   sentBackVolume: 'Sent Back', inProgressVolume: 'In Progress', pendingVolume: 'Pending', rejectedVolume: 'Rejected',
-  actor: 'Changed By', action: 'Action', oldStatus: 'Previous Status', newStatus: 'New Status', remarks: 'Remarks'
+  actor: 'Changed By', action: 'Action', oldStatus: 'Previous Status', newStatus: 'New Status', remarks: 'Remarks',
+  actorName: 'User', actorEmail: 'Email', lastAt: 'Last activity (UTC)', eventCount: 'Activities',
+  requestCount: 'Requests worked on', approvedCount: 'Approval actions', rejectedCount: 'Rejection actions',
+  sentBackCount: 'Send-back actions', assignmentCount: 'Assignments performed'
 };
 const NUMBER_FIELDS = new Set(['invoiceGross', 'vatAmount', 'amount', 'pendingDays', 'pendingTaskCount', 'slaDays', 'processingDays',
   'agingDays', 'currentStep', 'stepNo', 'volume', 'taskVolume', 'receivedVolume', 'completedVolume', 'sentBackVolume',
-  'inProgressVolume', 'pendingVolume', 'rejectedVolume']);
+  'inProgressVolume', 'pendingVolume', 'rejectedVolume', 'eventCount', 'requestCount', 'approvedCount',
+  'rejectedCount', 'sentBackCount', 'assignmentCount']);
 const FLOW = ['mainFlowName', 'subFlowName', 'taskFlow'];
 const PARTY = ['entityCode', 'vendorCode', 'vendorName'];
 const PENDING = ['pendingTask', 'pendingWith', 'pendingTaskCount', 'pendingSince', 'pendingDays'];
 const DEFINITIONS = {
+  useractivity: { title: 'User Activity', activity: true, columns: ['actorName', 'actorEmail', 'requestCount', 'eventCount',
+    'approvedCount', 'rejectedCount', 'sentBackCount', 'assignmentCount', 'lastAt'] },
+  auditactivity: { title: 'Audit Activity', activity: true, columns: ['action', 'eventCount', 'requestCount', 'lastAt'] },
+  activityevents: { title: 'Activity Event Explorer', activity: true, columns: ['requestedAt', 'requestReference', 'requestTitle',
+    'mainFlowName', 'subFlowName', 'stepNo', 'action', 'actorName', 'actorEmail', 'oldStatus', 'newStatus', 'remarks'] },
   master: { title: 'I2P Master Report', entity: 'MasterReport', columns: ['requestReference', 'invoiceNumber', ...FLOW, 'invoiceDate',
     'requestedAt', 'receivedByI2pAt', 'ivPostedAt', 'paymentRunAt', 'entityCode', 'costCentre', 'wbsElement', 'vendorCode', 'vendorName',
     'poNumber', 'sesReference', 'invoiceGross', 'currencyCode', 'vatAmount', 'statusCode', ...PENDING, 'slaDays', 'slaDueAt', 'slaResult',
@@ -181,6 +190,7 @@ module.exports = {
 
   async _readI2pReport(req, data, exportLimit = 0) {
     const definition = this._i2pDefinition(req, data.reportKey);
+    if (definition.activity) return this._readActivityReport(req, data, definition, columnsFor, exportLimit);
     const filter = data.filter || {};
     const page = Math.max(1, Number.parseInt(data.page, 10) || 1);
     const pageSize = exportLimit || Math.min(200, Math.max(10, Number.parseInt(data.pageSize, 10) || 25));

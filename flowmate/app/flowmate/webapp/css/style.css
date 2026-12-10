@@ -1008,6 +1008,26 @@
     background: linear-gradient(100deg, #fff, #fbf7ff 45%, #f4ecff 75%, #eefaf6);
 }
 .flowmateReportHeading { gap: 1rem; padding-block: 0.5rem; }
+.flowmateActivityWorkspace {
+    background: #ffffff;
+    border: 1px solid #dce3ef;
+    border-top: 4px solid #2c4fa3;
+    margin-bottom: 1.25rem;
+}
+.flowmateActivityNavigation { gap: 1.5rem; padding: 1.25rem 1.5rem; }
+.flowmateActivityNavigation .sapMTitle { color: #213e7b; font-weight: 700; }
+.flowmateActivityNavigation .sapMText { color: #526579; margin-top: 0.4rem; max-width: 42rem; }
+.flowmateActivityOverview { background: #f3f6fc; padding: 1rem 1.5rem; gap: 1.25rem 3rem; }
+.flowmateActivityOverview > .sapMVBox { min-width: 9rem; }
+.flowmateActivityOverview .sapMLabel { color: #526579; margin-bottom: 0.5rem; }
+.flowmateActivityOverview .sapMObjectNumber { color: #213e7b; font-size: 1.6rem; line-height: 1.8rem; }
+.flowmateActivityHint { gap: 0.6rem; padding: 0.75rem 0; color: #213e7b; }
+.flowmateActivityIdentity.sapMText { color: #526579; font-size: 0.8rem; padding-top: 0.25rem; }
+.flowmateActivityMetric.sapMLnk { font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }
+.flowmateActivityAPPROVAL.sapMLnk { color: #176d28; }
+.flowmateActivityREJECTION.sapMLnk { color: #b42332; }
+.flowmateActivitySENT_BACK.sapMLnk { color: #895200; }
+.flowmateActivityASSIGNMENT.sapMLnk { color: #2c4fa3; }
 .flowmateReportHeading .sapUiIcon {
     flex-shrink: 0;
     padding: 0.65rem;

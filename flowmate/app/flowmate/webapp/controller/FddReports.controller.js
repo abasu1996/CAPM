@@ -1,11 +1,11 @@
 sap.ui.define([
     "flowmate/controller/BaseController", "sap/ui/model/json/JSONModel", "sap/m/MessageBox", "sap/m/MessageToast",
     "sap/m/Column", "sap/m/ColumnListItem", "sap/m/Text", "sap/m/Link", "sap/m/Button", "sap/m/Dialog", "sap/m/Table",
-    "sap/m/ScrollContainer", "sap/ui/model/Filter", "sap/ui/model/FilterOperator", "sap/m/ObjectStatus", "sap/m/ObjectNumber", "flowmate/model/reportPresentation"
-], (BaseController, JSONModel, MessageBox, MessageToast, Column, ColumnListItem, Text, Link, Button, Dialog, Table, ScrollContainer, Filter, FilterOperator, ObjectStatus, ObjectNumber, reportPresentation) => {
+    "sap/m/ScrollContainer", "sap/ui/model/Filter", "sap/ui/model/FilterOperator", "sap/m/ObjectStatus", "sap/m/ObjectNumber", "flowmate/model/reportPresentation", "sap/m/VBox"
+], (BaseController, JSONModel, MessageBox, MessageToast, Column, ColumnListItem, Text, Link, Button, Dialog, Table, ScrollContainer, Filter, FilterOperator, ObjectStatus, ObjectNumber, reportPresentation, VBox) => {
     "use strict";
     const defaults = () => ({ fromDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1), toDate: new Date(),
-        processTypeCode: "", subProcessTypeCode: "", taskFlow: "", currencyCode: "", entityCode: "", statusCode: "", taskStatus: "", agingBucket: "", userId: "", search: "" });
+        processTypeCode: "", subProcessTypeCode: "", taskFlow: "", currencyCode: "", entityCode: "", statusCode: "", taskStatus: "", agingBucket: "", userId: "", actor: "", action: "", actionGroup: "", missingActor: false, search: "" });
 
     return BaseController.extend("flowmate.controller.FddReports", {
         onInit() {
@@ -20,6 +20,8 @@ sap.ui.define([
             const args = event.getParameter("arguments");
             const model = this.getView().getModel("report");
             model.setProperty("/key", args.reportKey);
+            model.setProperty("/activityReport", ["useractivity", "auditactivity", "activityevents"].includes(args.reportKey));
+            model.setProperty("/activitySummaryReport", ["useractivity", "auditactivity"].includes(args.reportKey));
             model.setProperty("/taskReport", ["workflow", "users", "treasury", "wht", "breached"].includes(args.reportKey));
             model.setProperty("/page", 1);
             model.setProperty("/filters", defaults());
@@ -29,20 +31,25 @@ sap.ui.define([
             if (args["?query"]?.filter) {
                 try {
                     const filter = JSON.parse(args["?query"].filter);
-                    for (const field of ["processTypeCode", "subProcessTypeCode", "taskFlow", "currencyCode", "entityCode", "statusCode", "categoryCode", "userId", "search", "slaResult", "statusGroup", "taskStatus"]) {
+                    for (const field of ["processTypeCode", "subProcessTypeCode", "taskFlow", "currencyCode", "entityCode", "statusCode", "categoryCode", "userId", "search", "slaResult", "statusGroup", "taskStatus", "actor", "action", "actionGroup"]) {
                         if (typeof filter[field] === "string") model.setProperty(`/filters/${field}`, filter[field]);
                     }
+                    model.setProperty("/filters/missingActor", filter.missingActor === true);
+                    model.setProperty("/userLabel", filter.actor || filter.userId || "");
                     for (const field of ["fromDate", "toDate"]) {
                         if (/^\d{4}-\d{2}-\d{2}$/.test(filter[field] || "")) model.setProperty(`/filters/${field}`, new Date(`${filter[field]}T12:00:00`));
                     }
                 } catch (error) { MessageToast.show("The saved report filter could not be read."); }
             }
             this._filterSubFlows();
-            model.setProperty("/contextNote", model.getProperty("/filters/categoryCode") || model.getProperty("/filters/userId")
-                ? "An activity or user filter from your selected chart/table row is active. Reset to MTD clears it." : "");
+            model.setProperty("/contextNote", model.getProperty("/filters/actor") || model.getProperty("/filters/actionGroup")
+                ? "Showing the events behind your selected user or count. Clear filters with This month to see all activity."
+                : model.getProperty("/filters/categoryCode") || model.getProperty("/filters/userId")
+                    ? "A user or activity filter is active. This month clears it." : "");
             await this._load();
         },
         onCatalogue() { this.navTo("RouteReports"); },
+        formatActivityTimestamp: reportPresentation.utcTimestamp,
         onApply() { this.getView().getModel("report").setProperty("/page", 1); return this._load(); },
         onReset() {
             const model = this.getView().getModel("report");
@@ -76,12 +83,15 @@ sap.ui.define([
             if (!user) return;
             const model = this.getView().getModel("report");
             model.setProperty("/filters/userId", user.ID);
+            model.setProperty("/filters/actor", "");
+            model.setProperty("/filters/missingActor", false);
             model.setProperty("/userLabel", user.displayName || user.email);
             return this.onApply();
         },
         onClearUser() {
             const model = this.getView().getModel("report");
             model.setProperty("/userLabel", ""); model.setProperty("/filters/userId", "");
+            model.setProperty("/filters/actor", ""); model.setProperty("/filters/missingActor", false);
             return this.onApply();
         },
         onPrevious() { const m = this.getView().getModel("report"); m.setProperty("/page", Math.max(1, m.getProperty("/page") - 1)); return this._load(); },
@@ -109,13 +119,14 @@ sap.ui.define([
                     row.chartVolume = Number(row.volume ?? row.receivedVolume ?? 0);
                 });
                 model.setProperty("/hasChart", ["category", "volume", "users"].includes(key));
-                for (const property of ["title", "note", "total", "rows", "columns", "page"]) model.setProperty(`/${property}`, result[property]);
+                for (const property of ["title", "note", "total", "rows", "columns", "page", "summary", "actionOptions"]) model.setProperty(`/${property}`, result[property]);
                 model.setProperty("/hasPrevious", result.page > 1);
                 model.setProperty("/hasNext", result.page * result.pageSize < result.total);
                 this.byId("fddReportChart").setVizProperties(reportPresentation.chartProperties({ rows: result.rows }));
                 if (!model.getProperty("/selectedColumns").length) {
                     const preferred = {
                         master: ["requestReference", "invoiceNumber", "mainFlowName", "subFlowName", "entityCode", "vendorName", "invoiceGross", "currencyCode", "statusCode", "pendingWith", "slaResult"],
+                        useractivity: ["actorName", "requestCount", "eventCount", "approvedCount", "rejectedCount", "sentBackCount", "assignmentCount", "lastAt"],
                         invoice: ["requestReference", "invoiceNumber", "vendorName", "invoiceDate", "invoiceGross", "currencyCode", "statusCode", "pendingTask", "pendingWith", "pendingDays"],
                         aging: ["requestReference", "invoiceNumber", "vendorName", "dueDate", "invoiceGross", "currencyCode", "agingDays", "agingBucket", "pendingWith", "pendingDays"],
                         workflow: ["requestReference", "taskReference", "taskFlow", "processorName", "teamName", "taskStatus", "slaDays", "slaDueAt", "slaResult", "processingDays"]
@@ -123,6 +134,7 @@ sap.ui.define([
                     model.setProperty("/selectedColumns", preferred[key] || result.columns.map(column => column.key));
                 }
                 this._rebuildTable(this.byId("fddReportTable"), result.columns, "report", true);
+                if (model.getProperty("/activityReport")) return true;
                 const flows = await this.callAction("getI2pTaskFlows", { filter });
                 if (this._generation === generation) model.setProperty("/taskFlows", flows.value || flows || []);
                 return true;
@@ -150,27 +162,47 @@ sap.ui.define([
             table.destroyColumns();
             const selected = actionable ? this.getView().getModel("report").getProperty("/selectedColumns") : columns.map(c => c.key);
             const visible = columns.filter(c => selected.includes(c.key));
-            visible.forEach(column => table.addColumn(new Column({ width: column.type === "number" ? "9rem" : "13rem", hAlign: column.type === "number" ? "End" : "Begin", header: new Text({ text: column.label }) })));
+            const activitySummary = actionable && this.getView().getModel("report").getProperty("/activitySummaryReport");
+            const columnWidth = column => activitySummary ? column.type === "number" ? 7.5 : column.key === "actorName" ? 17 : 14 : 13;
+            visible.forEach(column => table.addColumn(new Column({ width: activitySummary ? columnWidth(column) + "rem" : column.type === "number" ? "9rem" : "13rem", hAlign: column.type === "number" ? "End" : "Begin", header: new Text({ text: column.label, wrapping: true }) })));
             if (actionable) table.addColumn(new Column({ width: "13rem", styleClass: "flowmateReportActionColumn", header: new Text({ text: "Actions" }) }));
-            table.setWidth(`${Math.max(60, visible.length * 13 + (actionable ? 13 : 0))}rem`);
+            table.setWidth(`${Math.max(60, visible.reduce((sum, c) => sum + columnWidth(c), 0) + (actionable ? 13 : 0))}rem`);
             table.bindItems({ path: `${name}>/rows`, factory: (id, context) => {
                 const row = context.getObject();
                 const cells = visible.map(column => this._reportCell(column, row));
                 if (actionable) {
                     const reminder = this.getView().getModel("report").getProperty("/key") === "breached";
-                    cells.push(new Button({ text: reminder ? "Send reminder" : row.requestId ? "View activity" : "View requests",
+                    const eventExplorer = this.getView().getModel("report").getProperty("/key") === "activityevents";
+                    cells.push(new Button({ text: reminder ? "Send reminder" : eventExplorer ? "Request audit trail" : row.requestId ? "View activity" : "View requests",
                         icon: reminder ? "sap-icon://email" : row.requestId ? "sap-icon://history" : "sap-icon://list",
-                        tooltip: reminder ? "Send an email reminder to this task's assigned processor" : row.requestId ? "See workflow steps, owners and audit history" : "Open the requests behind this chart or table row",
+                        tooltip: reminder ? "Send an email reminder to this task's assigned processor" : eventExplorer ? "See the complete recorded audit trail for this request" : row.requestId ? "See workflow steps, owners and audit history" : "Open the requests behind this chart or table row",
                         enabled: !reminder || Boolean(row.canNotifyProcessor), press: () => this._onRowAction(row)
                     }).addStyleClass(`flowmateReportAction ${reminder ? "flowmateReportActionReminder" : "flowmateReportActionExplore"}`));
                 }
-                const state = reportPresentation.status(row.slaResult || row.taskStatus || row.statusCode).state;
+                const state = this.getView().getModel("report").getProperty("/activityReport") && row.action
+                    ? this._activityAction(row.action).state : reportPresentation.status(row.slaResult || row.taskStatus || row.statusCode).state;
                 return new ColumnListItem({ cells, highlight: state,
-                    highlightText: reportPresentation.status(row.slaResult || row.taskStatus || row.statusCode).text });
+                    highlightText: this.getView().getModel("report").getProperty("/activityReport") && row.action
+                        ? this._activityAction(row.action).text : reportPresentation.status(row.slaResult || row.taskStatus || row.statusCode).text });
             } });
         },
         _reportCell(column, row) {
             const value = row[column.key];
+            const model = this.getView().getModel("report");
+            if (model.getProperty("/activitySummaryReport") && ["actorName", "action", "eventCount", "requestCount",
+                "approvedCount", "rejectedCount", "sentBackCount", "assignmentCount"].includes(column.key)) {
+                const groups = { approvedCount: "APPROVAL", rejectedCount: "REJECTION", sentBackCount: "SENT_BACK", assignmentCount: "ASSIGNMENT" };
+                const label = column.key === "action" ? this._activityAction(row.action).text : this._display(value, column.type);
+                const link = new Link({ text: label, tooltip: "View the recorded events behind " + label,
+                    enabled: column.type !== "number" || Number(value) > 0, wrapping: true,
+                    press: () => this._openActivityEvents(row, groups[column.key])
+                }).addStyleClass("flowmateActivityMetric " + (groups[column.key] ? "flowmateActivity" + groups[column.key] : ""));
+                return column.key === "actorName" ? new VBox({ items: [link, new Text({ text: row.actorEmail || row.actor || "Not recorded", wrapping: true }).addStyleClass("flowmateActivityIdentity")] }) : link;
+            }
+            if (model.getProperty("/activityReport") && column.key === "action") {
+                const action = this._activityAction(value);
+                return new ObjectStatus({ text: action.text, state: action.state, inverted: true });
+            }
             if (column.key === "requestReference" && row.requestId) {
                 return new Link({ text: row.requestReference, tooltip: `Open request ${row.requestReference}`,
                     press: () => this.navTo("RouteRequestDetail", { requestId: row.requestId }) }).addStyleClass("flowmateReportReference");
@@ -207,6 +239,7 @@ sap.ui.define([
         },
         async _onRowAction(row) {
             const model = this.getView().getModel("report");
+            if (model.getProperty("/activitySummaryReport")) return this._openActivityEvents(row);
             if (model.getProperty("/key") === "breached") {
                 try { await this.callAction("notifyI2pReportProcessor", { taskId: row.ID }); MessageToast.show("Processor reminder sent."); }
                 catch (error) { MessageBox.error(this.getErrorMessage(error, "The processor could not be notified.")); }
@@ -221,6 +254,28 @@ sap.ui.define([
             if (row.taskFlow === "No active task") filter.taskFlow = null;
             if (row.categoryCode === "YET_TO_SUBMIT") { filter.statusCode = "DRAFT"; filter.categoryCode = null; }
             this.navTo("RouteFddReports", { reportKey: row.processorUserId ? "workflow" : "transactions", "?query": { filter: JSON.stringify(filter) } });
+        },
+        _activityAction(value) {
+            const code = String(value || "");
+            const state = ["APPROVED", "LOA_APPROVED", "LOA_APPROVAL_PARTIALLY_APPROVED"].includes(code) ? "Success"
+                : ["REJECTED", "LOA_REJECTED", "TERMINATED"].includes(code) ? "Error"
+                : code === "SENT_BACK" ? "Warning" : "Information";
+            return { text: code ? code.toLowerCase().replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : "Not recorded", state };
+        },
+        _openActivityEvents(row = {}, group) {
+            const filter = this._filter();
+            if (this.getView().getModel("report").getProperty("/key") === "useractivity" && Object.hasOwn(row, "actor")) {
+                filter.actor = row.actor || null; filter.missingActor = row.actor == null;
+            }
+            if (row.action) filter.action = row.action;
+            if (group) { filter.actionGroup = group; filter.action = null; }
+            this.navTo("RouteFddReports", { reportKey: "activityevents", "?query": { filter: JSON.stringify(filter) } });
+        },
+        onActivityEvents() { this._openActivityEvents(); },
+        onActivityUsers() { this._navigateActivitySummary("useractivity"); },
+        onActivityAudit() { this._navigateActivitySummary("auditactivity"); },
+        _navigateActivitySummary(reportKey) {
+            this.navTo("RouteFddReports", { reportKey, "?query": { filter: JSON.stringify(this._filter()) } });
         },
         async _openActivities(requestId) {
             this.showBusy();

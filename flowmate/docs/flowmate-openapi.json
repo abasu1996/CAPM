@@ -130238,6 +130238,68 @@
               ],
               "nullable": true
             }
+          },
+          "summary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FlowmateService.I2pReportResult_summary"
+              }
+            ],
+            "nullable": true
+          },
+          "actionOptions": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FlowmateService.I2pReportResult_actionOptions"
+                }
+              ],
+              "nullable": true
+            }
+          }
+        }
+      },
+      "FlowmateService.I2pReportResult_actionOptions": {
+        "title": "I2pReportResult_actionOptions",
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 50,
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true
+          }
+        }
+      },
+      "FlowmateService.I2pReportResult_summary": {
+        "title": "I2pReportResult_summary",
+        "type": "object",
+        "properties": {
+          "eventCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "requestCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "userCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "lastAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "nullable": true
           }
         }
       },
@@ -130676,6 +130738,52 @@
           },
           "canNotifyProcessor": {
             "type": "boolean",
+            "nullable": true
+          },
+          "actorName": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "actorEmail": {
+            "type": "string",
+            "maxLength": 255,
+            "nullable": true
+          },
+          "lastAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "nullable": true
+          },
+          "eventCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "requestCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "approvedCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "rejectedCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "sentBackCount": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "assignmentCount": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           }
         }
@@ -141847,6 +141955,25 @@
           "periodBasis": {
             "type": "string",
             "maxLength": 20,
+            "nullable": true
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 100,
+            "nullable": true
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 50,
+            "nullable": true
+          },
+          "actionGroup": {
+            "type": "string",
+            "maxLength": 20,
+            "nullable": true
+          },
+          "missingActor": {
+            "type": "boolean",
             "nullable": true
           }
         }
