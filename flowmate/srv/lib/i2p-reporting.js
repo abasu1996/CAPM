@@ -11,6 +11,10 @@ const CATEGORIES = {
   TREASURY_CONFIRMATION: 'Treasury Confirmation', PROVISION_REVERSAL: 'Provision Reversal',
   GL_CONFIRMATION: 'GL Confirmation', OTHER: 'Other / unmapped activity'
 };
+function currentCategoryTasks() {
+  return { taskStatus: { in: ['OPEN', 'SENT_BACK'] }, isCurrentStep: true,
+    requestStatus: { not: { in: ['COMPLETED', 'REJECTED', 'CANCELLED', 'SUSPENDED', 'DRAFT'] } } };
+}
 const LABELS = {
   requestReference: 'BTP Reference', requestTitle: 'Request Title', mainFlowName: 'Main Flow', subFlowName: 'Sub Flow',
   taskFlow: 'Task Level Flow', requestedAt: 'Requested Date', createdBy: 'Created By', requesterName: 'Requester',
@@ -26,11 +30,11 @@ const LABELS = {
   confirmationRequestedAt: 'Treasury Confirmation Requested Date', clearanceRequestedAt: 'WHT Clearance Requested Date',
   debitAccountName: 'Debit Account Name', debitAccountNumber: 'Debit Account Number', beneficiary: 'Beneficiary', userDivisionRep: 'User Division Rep',
   groupLabel: 'Category', volume: 'Request Volume', taskVolume: 'Task Volume', receivedVolume: 'Received', completedVolume: 'Completed',
-  escalatedVolume: 'Escalated', inProgressVolume: 'In Progress', pendingVolume: 'Pending', rejectedVolume: 'Rejected',
+  sentBackVolume: 'Sent Back', inProgressVolume: 'In Progress', pendingVolume: 'Pending', rejectedVolume: 'Rejected',
   actor: 'Changed By', action: 'Action', oldStatus: 'Previous Status', newStatus: 'New Status', remarks: 'Remarks'
 };
 const NUMBER_FIELDS = new Set(['invoiceGross', 'vatAmount', 'amount', 'pendingDays', 'pendingTaskCount', 'slaDays', 'processingDays',
-  'agingDays', 'currentStep', 'stepNo', 'volume', 'taskVolume', 'receivedVolume', 'completedVolume', 'escalatedVolume',
+  'agingDays', 'currentStep', 'stepNo', 'volume', 'taskVolume', 'receivedVolume', 'completedVolume', 'sentBackVolume',
   'inProgressVolume', 'pendingVolume', 'rejectedVolume']);
 const FLOW = ['mainFlowName', 'subFlowName', 'taskFlow'];
 const PARTY = ['entityCode', 'vendorCode', 'vendorName'];
@@ -58,14 +62,14 @@ const DEFINITIONS = {
     'requesterName', 'requestedAt', 'statusCode', 'currentStep', ...PENDING] },
   category: { title: 'Category-wise View', entity: 'TaskFacts', aggregate: true, columns: ['groupLabel', 'volume'] },
   volume: { title: 'Volume and Status Dashboard', entity: 'RequestFacts', aggregate: true, columns: [...FLOW, 'currencyCode', 'receivedVolume',
-    'completedVolume', 'escalatedVolume', 'inProgressVolume', 'pendingVolume', 'rejectedVolume'] },
+    'completedVolume', 'sentBackVolume', 'inProgressVolume', 'pendingVolume', 'rejectedVolume'] },
   breached: { title: 'SLA Breached Tasks', entity: 'WorkflowReport', columns: ['requestReference', 'taskReference', ...FLOW, 'processorName',
     'teamName', 'slaDays', 'slaDueAt', 'pendingSince', 'pendingDays', 'taskStatus'] }
 };
 const BASE_NOTE = 'Dates and workflow milestones come from captured request/task data. Blank means not captured. '
   + 'Pending Since uses the assignment timestamp (task creation for legacy rows). '
   + 'SLA uses captured working-calendar task deadlines, with the active-step deadline as a legacy fallback. '
-  + 'Multiple pending tasks are shown in Activity Details. Main/sub-flow period selection uses request creation date.';
+  + 'Activity Details shows recorded audit events. Main/sub-flow period selection uses request creation date.';
 
 function columnsFor(keys) {
   return keys.map(key => ({ key, label: LABELS[key] || key, type: NUMBER_FIELDS.has(key) ? 'number'
@@ -143,7 +147,10 @@ module.exports = {
     if (filter.statusCode) q.where({ [has('statusCode') ? 'statusCode' : 'requestStatus']: filter.statusCode });
     const taskFilters = {};
     if (filter.taskFlow) taskFilters.taskFlow = filter.taskFlow;
-    if (filter.categoryCode) taskFilters.categoryCode = filter.categoryCode;
+    if (filter.categoryCode) Object.assign(taskFilters, currentCategoryTasks(), { categoryCode: filter.categoryCode });
+    if (filter.taskStatus && (!has('taskStatus') || filter.categoryCode)) {
+      taskFilters.taskStatus = filter.categoryCode && !['OPEN', 'SENT_BACK'].includes(filter.taskStatus) ? '__NO_MATCH__' : filter.taskStatus;
+    }
     if (filter.userId) taskFilters.processorUserId = filter.userId;
     if (Object.keys(taskFilters).length) {
       if (has('categoryCode')) q.where(taskFilters);
@@ -192,7 +199,7 @@ module.exports = {
       const group = ['mainFlowCode', 'mainFlowName', 'subFlowCode', 'subFlowName', 'pendingTask', 'currencyCode'];
       q.columns(...group, 'count(ID) as receivedVolume',
         "sum(case when statusGroup = 'Completed' then 1 else 0 end) as completedVolume",
-        "sum(case when statusCode = 'ESCALATED' then 1 else 0 end) as escalatedVolume",
+        "sum(case when statusGroup = 'Sent Back' then 1 else 0 end) as sentBackVolume",
         "sum(case when statusGroup = 'In Progress' then 1 else 0 end) as inProgressVolume",
         "sum(case when statusGroup = 'Pending' then 1 else 0 end) as pendingVolume",
         "sum(case when statusGroup = 'Rejected' then 1 else 0 end) as rejectedVolume").groupBy(...group);
@@ -220,7 +227,7 @@ module.exports = {
     let note = BASE_NOTE;
     if (['master', 'invoice', 'aging'].includes(data.reportKey)) note += ' One row per invoice; requests without invoice rows use header values. Do not sum repeated request-level values.';
     if (data.reportKey === 'users') note += ' Volume counts distinct requests per user/status/flow group; Task Volume counts tasks. Group totals can overlap.';
-    if (data.reportKey === 'volume') note += ' Received counts requests created in the period; statuses reflect current state. Escalated counts an explicit ESCALATED status only.';
+    if (data.reportKey === 'volume') note += ' Received counts requests created in the period; statuses reflect current state. Sent Back is counted separately from Pending.';
     return { title: definition.title, note, total, page, pageSize, columns: columnsFor(definition.columns), rows };
   },
 
@@ -232,8 +239,7 @@ module.exports = {
   },
 
   async _i2pCategories(req, filter, q, page, pageSize) {
-    q.where({ taskStatus: { in: ['OPEN', 'SENT_BACK'] }, isCurrentStep: true,
-      requestStatus: { not: { in: ['COMPLETED', 'REJECTED', 'CANCELLED', 'SUSPENDED', 'DRAFT'] } } })
+    q.where(currentCategoryTasks())
       .columns('categoryCode', 'count(distinct requestId) as volume').groupBy('categoryCode');
     const counts = new Map((await cds.tx(req).run(q)).map(row => [row.categoryCode, Number(row.volume)]));
     const { query: drafts } = await this._i2pFilteredQuery(req, 'RequestFacts', filter);
@@ -254,14 +260,23 @@ module.exports = {
       .where({ requestId: request.ID }).orderBy('stepNo', 'taskCreatedAt', 'ID'));
     const history = await cds.tx(req).run(SELECT.from(this.entities.ProcessHistory)
       .where({ request_ID: request.ID }).orderBy('createdAt', 'ID'));
-    const rows = [...tasks.map(t => ({ taskId: t.ID, requestId: request.ID, taskReference: t.taskReference, stepNo: t.stepNo,
-      taskFlow: t.taskFlow, taskStatus: t.taskStatus, processorName: t.processorName, teamName: t.teamName,
-      requestedAt: t.taskCreatedAt, completedAt: t.completedAt, slaDueAt: t.slaDueAt, slaResult: t.slaResult, remarks: t.remarks })),
-    ...history.map(h => ({ requestId: request.ID, stepNo: h.stepNo, action: h.action, actor: h.actor, oldStatus: h.oldStatus,
-      newStatus: h.newStatus, requestedAt: h.createdAt, remarks: h.remarks }))];
-    return { title: `${request.requestReference} - Activity Details and Audit Trail`, note: 'Workflow tasks in step order, followed by chronological audit events.',
-      total: rows.length, page: 1, pageSize: rows.length, columns: columnsFor(['stepNo', 'taskReference', 'taskFlow', 'taskStatus',
-        'processorName', 'teamName', 'requestedAt', 'completedAt', 'slaDueAt', 'slaResult', 'action', 'actor', 'oldStatus', 'newStatus', 'remarks']), rows };
+    const rows = history.map(h => {
+      const candidates = tasks.filter(t => t.stepNo === h.stepNo);
+      const named = candidates.filter(t => t.taskReference && (h.remarks || '').split(/[^\w-]+/).includes(t.taskReference));
+      const byName = candidates.filter(t => t.taskFlow && h.remarks?.endsWith(': ' + t.taskFlow));
+      const match = named.length ? named : byName;
+      const task = match.length === 1 ? match[0] : null;
+      return { requestId: request.ID, stepNo: h.stepNo, action: h.action, actor: h.actor || h.createdBy,
+        oldStatus: h.oldStatus, newStatus: h.newStatus, requestedAt: h.createdAt, remarks: h.remarks,
+        slaDueAt: task ? task.slaDueAt : request.slaDueAt, slaResult: task ? task.slaResult : request.slaResult,
+        taskReference: task?.taskReference, groupLabel: task ? 'Task' : 'Request' };
+    });
+    const columns = columnsFor(['requestedAt', 'stepNo', 'action', 'actor', 'oldStatus', 'newStatus', 'remarks', 'taskReference', 'groupLabel', 'slaDueAt', 'slaResult']);
+    columns.find(c => c.key === 'requestedAt').label = 'Event time (UTC)';
+    columns.find(c => c.key === 'groupLabel').label = 'SLA scope';
+    columns.find(c => c.key === 'slaResult').label = 'Current SLA result';
+    return { title: request.requestReference + ' - Audit Trail', note: 'One row per recorded event. SLA is the current result for the identified task, otherwise the request.',
+      total: rows.length, page: 1, pageSize: rows.length, columns, rows };
   },
 
   async _exportI2pReport(req) {
@@ -278,11 +293,11 @@ module.exports = {
     const fileName = `flowmate-${req.data.reportKey}-${new Date().toISOString().slice(0, 10)}.${format}`;
     const content = format === 'csv'
       ? Buffer.from('\uFEFF' + [columns.map(c => csvCell(c.label)).join(','), ...result.rows.map(row => columns.map(c => csvCell(row[c.key])).join(','))].join('\r\n'))
-      : await this._i2pReportPdf(result, columns, req.data.filter || {}, charts);
+      : await this._i2pReportPdf(result, columns, req.data.filter || {}, charts, req.data.reportKey);
     return { fileName, mimeType: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/pdf', content: content.toString('base64') };
   },
 
-  _i2pReportPdf(result, columns, filter, charts = []) {
+  _i2pReportPdf(result, columns, filter, charts = [], reportKey) {
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({ size: 'A3', layout: 'landscape', margin: 32, bufferPages: true });
       const chunks = [];
@@ -293,7 +308,8 @@ module.exports = {
       const anchor = columns.find(c => c.key === 'requestReference');
       const remaining = columns.filter(c => c !== anchor);
       const bands = [];
-      for (let i = 0; i < remaining.length || !bands.length; i += 7) bands.push([...(anchor ? [anchor] : []), ...remaining.slice(i, i + 7)]);
+      const bandSize = anchor ? 9 : 10;
+      for (let i = 0; i < remaining.length || !bands.length; i += bandSize) bands.push([...(anchor ? [anchor] : []), ...remaining.slice(i, i + bandSize)]);
       const width = doc.page.width - 64;
       let y;
       const header = (band, index) => {
@@ -311,24 +327,52 @@ module.exports = {
         doc.font('Helvetica').fontSize(9).text(`Period: ${filter.fromDate || 'MTD'} to ${filter.toDate || 'today'} | Chart as displayed (current page)`, 32, 53);
         SVGtoPDF(doc, chart.svg, 32, 95, { width, height: doc.page.height - 160, preserveAspectRatio: 'xMidYMid meet' });
       });
-      bands.forEach((band, index) => {
-        if (index || charts.length) doc.addPage();
-        header(band, index);
-        const cellWidth = width / band.length;
-        result.rows.forEach(row => {
-          const values = band.map(c => row[c.key] == null ? '-' : String(row[c.key]));
-          doc.font('Helvetica').fontSize(8);
-          const height = Math.min(110, Math.max(26, ...values.map(value => doc.heightOfString(value, { width: cellWidth - 8 }) + 10)));
-          if (y + height > doc.page.height - 45) { doc.addPage(); header(band, index); }
-          values.forEach((value, i) => doc.fillColor('#263747').font('Helvetica').fontSize(8).text(value, 36 + i * cellWidth, y + 3, { width: cellWidth - 8, height: height - 6, ellipsis: true }));
-          doc.moveTo(32, y + height).lineTo(32 + width, y + height).strokeColor('#dce3e8').stroke();
-          y += height;
+      // Render directly from the scoped query: a large user chart need not pass through the HTTP body parser.
+      const userChart = reportKey === 'users' && !charts.length && result.rows.length > 0;
+      if (userChart) {
+        const groups = [...result.rows].sort((a, b) => Number(b.volume) - Number(a.volume)).slice(0, 15);
+        doc.font('Helvetica-Bold').fontSize(16).text(result.title, 32, 28);
+        doc.font('Helvetica').fontSize(10).text('Top ' + groups.length + ' groups by distinct request volume. All matching groups follow in the table.', 32, 57);
+        const max = Math.max(1, ...groups.map(row => Number(row.volume)));
+        groups.forEach((row, i) => {
+          const y = 97 + i * 40;
+          const label = [row.processorName, row.teamName, row.entityCode, row.subFlowName, row.taskFlow, row.statusCode, row.taskStatus].filter(Boolean).join(' / ');
+          doc.fillColor('#263747').fontSize(9).text(label, 32, y, { width: width * 0.55, height: 33 });
+          doc.rect(32 + width * 0.56, y, width * 0.35 * Number(row.volume) / max, 12).fill('#2c4fa3');
+          doc.fillColor('#263747').text(String(row.volume), 32 + width * 0.93, y);
         });
-      });
+      }
+      let start = 0;
+      do {
+        // Use the tallest cell across every column band so each page set covers the same records.
+        const heights = [];
+        let used = 160;
+        doc.font('Helvetica').fontSize(8);
+        for (let i = start; i < result.rows.length; i++) {
+          const row = result.rows[i];
+          const height = Math.min(110, Math.max(26, ...bands.flatMap(band => band.map(c =>
+            doc.heightOfString(String(row[c.key] ?? '-'), { width: width / band.length - 8 }) + 10))));
+          if (used + height > doc.page.height - 52) break;
+          heights.push(height); used += height;
+        }
+        bands.forEach((band, index) => {
+          if (start || index || charts.length || userChart) doc.addPage();
+          header(band, index);
+          const cellWidth = width / band.length;
+          heights.forEach((height, offset) => {
+            const row = result.rows[start + offset];
+            band.forEach((c, i) => doc.fillColor('#263747').font('Helvetica').fontSize(8)
+              .text(String(row[c.key] ?? '-'), 36 + i * cellWidth, y + 3, { width: cellWidth - 8, height: height - 6, ellipsis: true }));
+            doc.moveTo(32, y + height).lineTo(32 + width, y + height).strokeColor('#dce3e8').stroke();
+            y += height;
+          });
+        });
+        start += heights.length;
+      } while (start < result.rows.length);
       const pages = doc.bufferedPageRange();
       for (let i = 0; i < pages.count; i++) {
         doc.switchToPage(i);
-        doc.fontSize(8).fillColor('#516273').text(`Flowmate I2P | Page ${i + 1} of ${pages.count}`, 32, doc.page.height - 30, { lineBreak: false });
+        doc.fontSize(8).fillColor('#516273').text(`Flowmate I2P | Page ${i + 1} of ${pages.count}`, 32, doc.page.height - 45, { lineBreak: false });
       }
       doc.end();
     });

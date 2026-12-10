@@ -3021,7 +3021,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       }
 
       await cds.tx(req).run(
-        UPDATE(ProcessRequests, requestId).set({ status_code: statusCode })
+        UPDATE(ProcessRequests, requestId).set({ status_code: statusCode,
+          ...([PROCESS_STATUS.COMPLETED, PROCESS_STATUS.REJECTED].includes(statusCode) ? { completedAt: this._now() } : {}) })
       );
       if (statusCode === PROCESS_STATUS.COMPLETED) {
         if (request.subProcessType_code === "NON_PO_CC_PAYMENT") {
@@ -3069,7 +3070,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       }
 
       await cds.tx(req).run(
-        UPDATE(ProcessTasks, taskId).set({ status_code: statusCode })
+        UPDATE(ProcessTasks, taskId).set({ status_code: statusCode,
+          completedAt: [TASK_STATUS.APPROVED, TASK_STATUS.REJECTED].includes(statusCode) ? this._now() : null })
       );
 
       await this._writeHistory(req, {
@@ -4705,9 +4707,10 @@ module.exports = class FlowmateService extends cds.ApplicationService {
           } else fnDrawChartOrFallback("overallSlaValue", "SLA Value by Main Flow", () =>
             this._drawPdfSlaBars(oDocument, "SLA Value by Main Flow", oData.mainFlowSlaMetrics, "withinSlaValue", "exceededSlaValue"));
           this._drawPdfTable(oDocument, "SLA Performance by Sub Flow", oData.subFlowSlaMetrics, [
-            ["Main Flow", "mainFlowName", 105], ["Sub Flow", "subFlowName", 130],
-            ["Volume", "volume", 55], ["Value", "value", 75], ["Within %", "withinSlaPercent", 60],
-            ["Exceeded %", "exceededSlaPercent", 65]
+            ["Main Flow", "mainFlowName", 70], ["Sub Flow", "subFlowName", 145],
+            ["Volume", "volume", 47], ["Value", "value", 76],
+            ["Within SLA Volume", "withinSlaVolume", 53], ["Within SLA Value", "withinSlaValue", 74], ["Within %", "withinSlaPercent", 55],
+            ["Exceeded Volume", "exceededSlaVolume", 54], ["Exceeded Value", "exceededSlaValue", 80], ["Exceeded %", "exceededSlaPercent", 56]
           ]);
           break;
         case "averageprocessing":
@@ -4777,7 +4780,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
   }
 
   _drawPdfSvgChart(oDocument, sTitle, sSvg) {
-    if (oDocument.y > 325) {
+    if (oDocument.y + 350 > oDocument.page.height - 65) {
       oDocument.addPage();
       oDocument.y = 42;
     }
@@ -4819,7 +4822,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       oDocument.y = 42;
     }
     oDocument.fillColor("#1e293b").font("Helvetica-Bold").fontSize(14).text(sTitle, 42, oDocument.y);
-    const aVisibleRows = aRows.slice(0, 10);
+    const aVisibleRows = aRows;
     if (!aVisibleRows.length) {
       oDocument.moveDown(0.6).fillColor("#64748b").font("Helvetica").fontSize(10).text("No data for the selected filters.");
       oDocument.moveDown(1);
@@ -4828,6 +4831,11 @@ module.exports = class FlowmateService extends cds.ApplicationService {
     const iMaximum = Math.max(...aVisibleRows.map((oRow) => Number(oRow.count || 0)), 1);
     let iTop = oDocument.y + 12;
     aVisibleRows.forEach((oRow) => {
+      if (iTop + 35 > oDocument.page.height - 65) {
+        oDocument.addPage();
+        oDocument.font("Helvetica-Bold").fontSize(14).text(sTitle, 42, 42);
+        iTop = oDocument.y + 12;
+      }
       const iCount = Number(oRow.count || 0);
       oDocument.fillColor("#334155").font("Helvetica").fontSize(9).text(String(oRow.label || oRow.code), 42, iTop + 3, { width: 170, ellipsis: true });
       oDocument.fillColor("#e2e8f0").rect(220, iTop, 450, 14).fill();
@@ -4844,7 +4852,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       oDocument.y = 42;
     }
     oDocument.fillColor("#1e293b").font("Helvetica-Bold").fontSize(14).text(sTitle, 42, oDocument.y);
-    const aVisibleRows = aRows.slice(0, 10);
+    const aVisibleRows = aRows;
     if (!aVisibleRows.length) {
       oDocument.moveDown(0.6).fillColor("#64748b").font("Helvetica").fontSize(10).text("No data for the selected filters.");
       oDocument.moveDown(1);
@@ -4854,6 +4862,11 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       Number(oRow[sWithinProperty] || 0) + Number(oRow[sExceededProperty] || 0)), 1);
     let iTop = oDocument.y + 12;
     aVisibleRows.forEach((oRow) => {
+      if (iTop + 45 > oDocument.page.height - 65) {
+        oDocument.addPage();
+        oDocument.font("Helvetica-Bold").fontSize(14).text(sTitle, 42, 42);
+        iTop = oDocument.y + 12;
+      }
       const fWithin = Number(oRow[sWithinProperty] || 0);
       const fExceeded = Number(oRow[sExceededProperty] || 0);
       const iWithinWidth = (fWithin / iMaximum) * 430;
@@ -4901,30 +4914,40 @@ module.exports = class FlowmateService extends cds.ApplicationService {
     oDocument.y = iTop + iHeight + 35;
   }
 
-  _drawPdfTable(oDocument, sTitle, aRows = [], aColumns = []) {
-    if (oDocument.y > 390) {
-      oDocument.addPage();
-      oDocument.y = 42;
-    }
-    oDocument.fillColor("#1e293b").font("Helvetica-Bold").fontSize(14).text(sTitle, 42, oDocument.y);
-    let iTop = oDocument.y + 12;
-    const fnDrawRow = (oRow, bHeader = false) => {
-      let iLeft = 42;
-      aColumns.forEach(([sLabel, sProperty, iWidth]) => {
-        oDocument.fillColor(bHeader ? "#0f7490" : "#334155").font(bHeader ? "Helvetica-Bold" : "Helvetica").fontSize(8)
-          .text(String(bHeader ? sLabel : (oRow[sProperty] ?? "")), iLeft + 4, iTop + 5, { width: iWidth - 8, ellipsis: true });
-        iLeft += iWidth;
-      });
-      oDocument.strokeColor("#dbe3ea").moveTo(42, iTop + 20).lineTo(iLeft, iTop + 20).stroke();
-      iTop += 21;
+  _drawPdfTable(doc, title, rows = [], columns = []) {
+    const bottom = doc.page.height - 65;
+    let y = doc.y;
+    const height = (values, bold) => {
+      doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(8);
+      return Math.max(21, ...values.map((v, i) => doc.heightOfString(v, { width: columns[i][2] - 8 }) + 10));
     };
-    fnDrawRow({}, true);
-    aRows.slice(0, 16).forEach((oRow) => fnDrawRow(oRow));
-    if (!aRows.length) {
-      oDocument.fillColor("#64748b").font("Helvetica").fontSize(10).text("No overdue tasks for the selected filters.", 46, iTop + 6);
-      iTop += 28;
+    const draw = (values, bold, h) => {
+      let x = 42;
+      values.forEach((v, i) => {
+        const w = columns[i][2];
+        doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(8).fillColor(bold ? "#0f7490" : "#334155")
+          .text(v, x + 4, y + 4, { width: w - 8, height: h - 7 });
+        x += w;
+      });
+      y += h;
+      doc.moveTo(42, y).lineTo(x, y).strokeColor("#dbe3ea").stroke();
+    };
+    const heading = () => {
+      doc.font("Helvetica-Bold").fontSize(14).fillColor("#1e293b").text(title, 42, y);
+      y = doc.y + 10;
+      const labels = columns.map(c => c[0]);
+      draw(labels, true, height(labels, true));
+    };
+    if (y + 90 > bottom) { doc.addPage(); y = 42; }
+    heading();
+    for (const row of rows) {
+      const values = columns.map(c => String(row[c[1]] ?? ""));
+      const h = height(values, false);
+      if (y + h > bottom) { doc.addPage(); y = 42; heading(); }
+      draw(values, false, h);
     }
-    oDocument.y = iTop + 10;
+    if (!rows.length) { doc.font("Helvetica").fontSize(10).text("No data for the selected filters.", 46, y + 6); y += 28; }
+    doc.y = y + 10;
   }
 
   _reportDateRange(req, fromDate, toDate) {

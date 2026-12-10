@@ -59,7 +59,7 @@ view TaskSource as select from db.ProcessTasks as t
         then r.slaDueAt else null end) as slaDueAt : Timestamp,
     case
         when t.isLoaApproval = true then 'LOA_APPROVAL'
-        when lower(t.taskName) like '%wht%' then 'WHT_CLEARANCE'
+        when lower(trim(t.taskName)) = 'wht clearance' then 'WHT_CLEARANCE'
         when lower(t.taskName) like '%treasury%' then 'TREASURY_CONFIRMATION'
         when lower(t.taskName) like '%budget%' then 'BUDGET_CLEARANCE'
         when lower(t.taskName) like '%provision%revers%' then 'PROVISION_REVERSAL'
@@ -84,7 +84,8 @@ view TaskFacts as select from TaskSource {
          then floor(seconds_between(pendingSince, $now) / 86400) else 0 end as pendingDays : Integer,
     case when completedAt is not null then seconds_between(taskCreatedAt, completedAt) / 86400
          else null end as processingDays : Decimal(18,4),
-    case when slaDueAt is null or taskStatus in ('REJECTED', 'CANCELLED', 'SUSPENDED') then 'NOT_AVAILABLE'
+    case when taskStatus in ('CANCELLED', 'SUSPENDED', 'SUPERSEDED') then 'NOT_APPLICABLE'
+         when slaDueAt is null or (completedAt is null and taskStatus in ('APPROVED', 'REJECTED')) then 'NOT_AVAILABLE'
          when completedAt is not null and completedAt > slaDueAt then 'SLA_EXCEEDED'
          when completedAt is not null then 'WITHIN_SLA'
          when $now > slaDueAt then 'SLA_EXCEEDED' else 'WITHIN_SLA' end as slaResult : String(20)
@@ -109,6 +110,7 @@ view Milestones as select from TaskFacts {
 
 @readonly
 view RequestFacts as select from db.ProcessRequests as r
+    inner join db.OverallSlaReport as timing on timing.ID = r.ID
     left join PendingTasks as p on p.requestId = r.ID
     left join Milestones as m on m.requestId = r.ID
     left join StepSettings as s on s.subFlowCode = r.subProcessType.code and s.stepNo = r.currentStep
@@ -144,7 +146,7 @@ view RequestFacts as select from db.ProcessRequests as r
     coalesce(invoiceTotals.vatAmount, r.vatAmount) as vatAmount : Decimal(18,2),
     r.currency.code as currencyCode,
     coalesce(r.taxDueDate, r.revisedDueDate, r.dueDate) as dueDate : Date,
-    r.completedAt,
+    timing.completedAt,
     r.slaStartedAt,
     r.slaDueAt,
     s.slaDays,
@@ -158,16 +160,13 @@ view RequestFacts as select from db.ProcessRequests as r
     p.pendingSince,
     case when p.pendingSince is not null then floor(seconds_between(p.pendingSince, $now) / 86400) else null end as pendingDays : Integer,
     floor(seconds_between(r.createdAt, $now) / 86400) as agingDays : Integer,
-    case when r.completedAt is not null then seconds_between(r.createdAt, r.completedAt) / 86400 else null end as processingDays : Decimal(18,4),
-    case when r.slaDueAt is null then 'NOT_AVAILABLE'
-         when r.completedAt is not null and r.completedAt <= r.slaDueAt then 'WITHIN_SLA'
-         when r.completedAt is not null then 'SLA_EXCEEDED'
-         when r.status.code in ('REJECTED', 'CANCELLED', 'SUSPENDED') then 'NOT_AVAILABLE'
-         when $now > r.slaDueAt then 'SLA_EXCEEDED' else 'WITHIN_SLA' end as slaResult : String(20),
+    case when timing.completedAt is not null then seconds_between(r.createdAt, timing.completedAt) / 86400 else null end as processingDays : Decimal(18,4),
+    timing.slaResult,
     case when r.status.code = 'DRAFT' then 'Yet to Submit'
          when r.status.code = 'COMPLETED' then 'Completed'
          when r.status.code in ('REJECTED', 'CANCELLED') then 'Rejected'
-         when r.status.code in ('PENDING_APPROVAL', 'SUSPENDED', 'SENT_BACK') then 'Pending'
+         when r.status.code = 'SENT_BACK' then 'Sent Back'
+         when r.status.code in ('PENDING_APPROVAL', 'SUSPENDED') then 'Pending'
          else 'In Progress' end as statusGroup : String(30),
     r.debitAccountName,
     r.debitAccountNumber,
@@ -262,4 +261,4 @@ view WhtReport as select from TaskFacts as t
     coalesce(e.dueDate, r.whtDueDate) as dueDate : Date,
     coalesce(e.userDivisionRepresentative, r.whtUserDivisionRep, r.userDivisionRep) as userDivisionRep : String(150),
     t.processorName, t.teamName, t.pendingSince, t.pendingDays
-} where t.categoryCode = 'WHT_CLEARANCE';
+} where e.ID is not null or lower(trim(t.taskFlow)) = 'wht clearance';

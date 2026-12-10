@@ -635,8 +635,21 @@ view RequestInvoiceTotals as select from Invoices {
     sum(vatAmount) as vatAmount : Decimal(18,2)
 } group by request.ID;
 
+// Recover a legacy manual close only from a recorded request status transition.
+view ManualRequestClosures as select from ProcessHistory {
+    key request.ID as requestId, key newStatus,
+    max(createdAt) as closedAt : Timestamp
+} where action = 'STATUS_CHANGED' and newStatus in ('COMPLETED', 'REJECTED')
+  group by request.ID, newStatus;
+
+view ReportRequestTiming as select from ProcessRequests as r
+    left join ManualRequestClosures as h on h.requestId = r.ID and h.newStatus = r.status.code {
+    key r.ID, coalesce(r.completedAt, h.closedAt) as closedAt : Timestamp
+};
+
 @readonly
 view OverallSlaReport as select from ProcessRequests as request
+    inner join ReportRequestTiming as timing on timing.ID = request.ID
     left join RequestInvoiceTotals as invoiceTotals on invoiceTotals.requestId = request.ID
 {
     key request.ID                              as ID,
@@ -653,22 +666,24 @@ view OverallSlaReport as select from ProcessRequests as request
         request.status.code                     as statusCode,
         request.slaStartedAt                    as slaStartedAt,
         request.slaDueAt                        as slaDueAt,
-        request.completedAt                     as completedAt,
+        timing.closedAt                         as completedAt,
         case
-            when request.status.code in ('DRAFT', 'REJECTED', 'CANCELLED', 'SUSPENDED') then 'NOT_APPLICABLE'
-            when request.slaDueAt is null then 'NOT_APPLICABLE'
-            when request.completedAt is not null and request.completedAt <= request.slaDueAt then 'WITHIN_SLA'
-            when request.completedAt is not null and request.completedAt > request.slaDueAt then 'SLA_EXCEEDED'
-            when request.completedAt is null and $now <= request.slaDueAt then 'WITHIN_SLA'
+            when request.status.code in ('DRAFT', 'CANCELLED', 'SUSPENDED') then 'NOT_APPLICABLE'
+            when request.slaDueAt is null then 'NOT_AVAILABLE'
+            when timing.closedAt is not null and timing.closedAt <= request.slaDueAt then 'WITHIN_SLA'
+            when timing.closedAt is not null then 'SLA_EXCEEDED'
+            when request.status.code in ('COMPLETED', 'REJECTED') then 'NOT_AVAILABLE'
+            when $now <= request.slaDueAt then 'WITHIN_SLA'
             else 'SLA_EXCEEDED'
         end                                      as slaResult : String(20)
 };
 
 /** Completed-request source for average calendar-day processing analytics. */
 @readonly
-view AverageProcessingDaysReport as select from ProcessRequests as request {
+view AverageProcessingDaysReport as select from ProcessRequests as request
+    inner join ReportRequestTiming as timing on timing.ID = request.ID {
     key request.ID                              as ID,
-        request.completedAt                     as reportingDate,
+        timing.closedAt                         as reportingDate,
         request.requesterUser.ID                as requesterUserId,
         request.processType.code                as mainFlowCode,
         request.processType.name                as mainFlowName,
@@ -679,11 +694,11 @@ view AverageProcessingDaysReport as select from ProcessRequests as request {
         request.currency.code                   as currencyCode,
         request.createdAt                       as createdAt,
         request.status.code                     as statusCode,
-        request.completedAt                     as completedAt,
-        cast(seconds_between(request.createdAt, request.completedAt) as Decimal(18, 4)) / 86400
+        timing.closedAt                         as completedAt,
+        cast(seconds_between(request.createdAt, timing.closedAt) as Decimal(18, 4)) / 86400
                                                    as processingDays : Decimal(18, 4)
 }
-where request.completedAt is not null
+where timing.closedAt is not null
   and request.status.code = 'COMPLETED';
 
 entity ProcessTaskTeamMembers : cuid, managed {

@@ -113,6 +113,7 @@ sap.ui.define([
             const group = this.getView().getModel("reports").getProperty("/catalogueGroup");
             this.byId("reportCatalogueTiles").getBinding("items").filter(group === "all" ? [] : [new Filter("group", "EQ", group)]);
         },
+        formatReportTimestamp: reportPresentation.utcTimestamp,
         _styleReportCharts() {
             const model = this.getView().getModel("reports");
             for (const [id, path, dimension, type, semantic, sla] of [
@@ -126,7 +127,11 @@ sap.ui.define([
                 ["overallSlaVolumeChart", "mainFlowSlaMetrics", "Main Flow", "stacked_column", false, true],
                 ["overallSlaValueChart", "mainFlowSlaMetrics", "Main Flow", "stacked_column", false, true],
                 ["averageProcessingChart", "mainFlowProcessingMetrics", "Main Flow", "column"]
-            ]) this.byId(id)?.setVizProperties(reportPresentation.chartProperties({ rows: model.getProperty(`/${path}`) || [], dimension, type, semantic, sla }));
+            ]) {
+                const properties = reportPresentation.chartProperties({ rows: model.getProperty(`/${path}`) || [], dimension, type, semantic, sla });
+                if (id === "overallSlaValueChart") properties.plotArea.dataLabel.visible = false; // Values remain in tooltips and the table.
+                this.byId(id)?.setVizProperties(properties);
+            }
         },
 
         _showCatalogue() {

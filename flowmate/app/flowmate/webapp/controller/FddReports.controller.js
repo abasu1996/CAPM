@@ -5,7 +5,7 @@ sap.ui.define([
 ], (BaseController, JSONModel, MessageBox, MessageToast, Column, ColumnListItem, Text, Link, Button, Dialog, Table, ScrollContainer, Filter, FilterOperator, ObjectStatus, ObjectNumber, reportPresentation) => {
     "use strict";
     const defaults = () => ({ fromDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1), toDate: new Date(),
-        processTypeCode: "", subProcessTypeCode: "", taskFlow: "", currencyCode: "", entityCode: "", statusCode: "", taskStatus: "", agingBucket: "", search: "" });
+        processTypeCode: "", subProcessTypeCode: "", taskFlow: "", currencyCode: "", entityCode: "", statusCode: "", taskStatus: "", agingBucket: "", userId: "", search: "" });
 
     return BaseController.extend("flowmate.controller.FddReports", {
         onInit() {
@@ -23,6 +23,7 @@ sap.ui.define([
             model.setProperty("/taskReport", ["workflow", "users", "treasury", "wht", "breached"].includes(args.reportKey));
             model.setProperty("/page", 1);
             model.setProperty("/filters", defaults());
+            model.setProperty("/userLabel", "");
             model.setProperty("/columns", []);
             model.setProperty("/selectedColumns", this._columnSelections[args.reportKey] || []);
             if (args["?query"]?.filter) {
@@ -45,7 +46,7 @@ sap.ui.define([
         onApply() { this.getView().getModel("report").setProperty("/page", 1); return this._load(); },
         onReset() {
             const model = this.getView().getModel("report");
-            model.setProperty("/filters", defaults()); model.setProperty("/contextNote", "");
+            model.setProperty("/filters", defaults()); model.setProperty("/contextNote", ""); model.setProperty("/userLabel", "");
             this.onMainFlowChange(); return this.onApply();
         },
         onMainFlowChange() {
@@ -59,6 +60,29 @@ sap.ui.define([
             const filters = [new Filter("isActive", FilterOperator.EQ, true)];
             if (code) filters.push(new Filter("processType_code", FilterOperator.EQ, code));
             this.byId("reportSubFlow").getBinding("items")?.filter(filters, "Application");
+        },
+        onChooseUser() {
+            const dialog = this.byId("reportUserHelp");
+            dialog.getBinding("items").filter([], "Application");
+            dialog.open();
+        },
+        onSearchUser(event) {
+            const s = (event.getParameter("value") || "").trim();
+            event.getSource().getBinding("items").filter(s ? [new Filter({ filters:
+                ["displayName", "email"].map(key => new Filter(key, FilterOperator.Contains, s)), and: false })] : [], "Application");
+        },
+        onChooseUserConfirm(event) {
+            const user = event.getParameter("selectedItem")?.getBindingContext()?.getObject();
+            if (!user) return;
+            const model = this.getView().getModel("report");
+            model.setProperty("/filters/userId", user.ID);
+            model.setProperty("/userLabel", user.displayName || user.email);
+            return this.onApply();
+        },
+        onClearUser() {
+            const model = this.getView().getModel("report");
+            model.setProperty("/userLabel", ""); model.setProperty("/filters/userId", "");
+            return this.onApply();
         },
         onPrevious() { const m = this.getView().getModel("report"); m.setProperty("/page", Math.max(1, m.getProperty("/page") - 1)); return this._load(); },
         onNext() { const m = this.getView().getModel("report"); m.setProperty("/page", m.getProperty("/page") + 1); return this._load(); },
@@ -113,7 +137,7 @@ sap.ui.define([
             if (type === "date" || type === "datetime") {
                 const date = new Date(type === "date" ? `${String(value).slice(0, 10)}T12:00:00` : value);
                 if (!Number.isFinite(date.getTime())) return String(value);
-                return type === "date" ? date.toLocaleDateString() : date.toLocaleString();
+                return type === "date" ? date.toLocaleDateString() : reportPresentation.utcTimestamp(value);
             }
             const labels = { WITHIN_SLA: "Within SLA", SLA_EXCEEDED: "SLA Exceeded", NOT_AVAILABLE: "Not captured", NOT_APPLICABLE: "Not applicable",
                 IN_PROGRESS: "In Progress", PENDING_APPROVAL: "Pending Approval", SENT_BACK: "Sent Back", OPEN: "Open", APPROVED: "Approved",
@@ -152,9 +176,12 @@ sap.ui.define([
                     press: () => this.navTo("RouteRequestDetail", { requestId: row.requestId }) }).addStyleClass("flowmateReportReference");
             }
             if (["slaResult", "statusCode", "taskStatus", "oldStatus", "newStatus"].includes(column.key)) {
+                if (!value) return new Text({ text: "—" });
                 const status = reportPresentation.status(value);
                 return new ObjectStatus({ text: status.text, state: status.state, icon: status.icon, inverted: true,
-                    tooltip: column.key === "slaResult" ? `${status.text}: compares task completion or the current time with its SLA deadline` : status.text
+                    tooltip: column.key !== "slaResult" ? status.text : value === "NOT_AVAILABLE"
+                        ? "The recorded deadline or closing time is missing; an SLA result cannot be determined."
+                        : `${status.text}: compares the closing time, or the current time for open work, with the recorded deadline.`
                 }).addStyleClass("flowmateReportStatus");
             }
             if (column.type === "number") {
@@ -188,7 +215,8 @@ sap.ui.define([
             if (row.requestId) return this._openActivities(row.requestId);
             const filter = { ...this._filter(), processTypeCode: row.mainFlowCode || model.getProperty("/filters/processTypeCode"),
                 subProcessTypeCode: row.subFlowCode || model.getProperty("/filters/subProcessTypeCode"), taskFlow: row.taskFlow || model.getProperty("/filters/taskFlow"),
-                categoryCode: row.categoryCode || null, userId: row.processorUserId || null, taskStatus: row.taskStatus || null,
+                categoryCode: row.categoryCode || null, userId: row.processorUserId || model.getProperty("/filters/userId") || null,
+                taskStatus: row.taskStatus || model.getProperty("/filters/taskStatus") || null,
                 statusCode: row.statusCode || model.getProperty("/filters/statusCode"), currencyCode: row.currencyCode || model.getProperty("/filters/currencyCode") };
             if (row.taskFlow === "No active task") filter.taskFlow = null;
             if (row.categoryCode === "YET_TO_SUBMIT") { filter.statusCode = "DRAFT"; filter.categoryCode = null; }
@@ -221,7 +249,12 @@ sap.ui.define([
                     if (!await this._load()) return;
                     await new Promise(resolve => window.requestAnimationFrame(() => window.setTimeout(resolve, 300)));
                     const chart = this.byId("fddReportChart");
-                    charts = [{ chartKey: "i2pReportChart", title: model.getProperty("/title"), svg: chart.exportToSVGString({ width: 1200, height: 650 }) }];
+                    const users = model.getProperty("/key") === "users";
+                    if (!users || model.getProperty("/rows").length <= 25) {
+                        const snapshot = { chartKey: "i2pReportChart", title: model.getProperty("/title"), svg: chart.exportToSVGString({ width: 1200, height: 650 }) };
+                        // Keep a small visible chart unchanged. Large user charts are drawn on the server.
+                        if (!users || new Blob([JSON.stringify(snapshot)]).size <= 48 * 1024) charts = [snapshot];
+                    }
                 }
                 const response = await this.callAction("exportI2pReport", { reportKey: model.getProperty("/key"), filter: this._filter(), format, columns: model.getProperty("/selectedColumns"), charts });
                 const result = response.value || response;

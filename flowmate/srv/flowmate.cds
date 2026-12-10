@@ -46,7 +46,7 @@ service FlowmateService {
         confirmationRequestedAt : Timestamp; clearanceRequestedAt : Timestamp;
         debitAccountName : String(150); debitAccountNumber : String(50); beneficiary : String(150); userDivisionRep : String(150);
         categoryCode : String(40); groupLabel : String(255); volume : Integer; taskVolume : Integer;
-        receivedVolume : Integer; completedVolume : Integer; escalatedVolume : Integer;
+        receivedVolume : Integer; completedVolume : Integer; sentBackVolume : Integer;
         inProgressVolume : Integer; pendingVolume : Integer; rejectedVolume : Integer;
         actor : String(100); action : String(50); oldStatus : String(30); newStatus : String(30); remarks : LargeString;
         canNotifyProcessor : Boolean;

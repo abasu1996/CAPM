@@ -30,8 +30,8 @@
                             <Text text="{drilldown>subFlowName}" />
                             <ObjectNumber number="{drilldown>amount}" visible="{drilldown>/isSla}" />
                             <ObjectStatus class="flowmateReportStatus" text="{path: 'drilldown>statusCode', formatter: '.formatStatusText'}" state="{path: 'drilldown>statusCode', formatter: '.formatStatusState'}" inverted="true" />
-                            <Text text="{drilldown>createdAt}" />
-                            <Text text="{drilldown>completedAt}" />
+                            <Text text="{path: 'drilldown>createdAt', formatter: '.formatReportTimestamp'}" />
+                            <Text text="{path: 'drilldown>completedAt', formatter: '.formatReportTimestamp'}" />
                             <ObjectStatus class="flowmateReportStatus" text="{path: 'drilldown>slaResult', formatter: '.formatStatusText'}" inverted="true" icon="{= ${drilldown>slaResult} === 'SLA_EXCEEDED' ? 'sap-icon://lateness' : (${drilldown>slaResult} === 'WITHIN_SLA' ? 'sap-icon://accept' : 'sap-icon://information') }" state="{= ${drilldown>slaResult} === 'SLA_EXCEEDED' ? 'Error' : (${drilldown>slaResult} === 'WITHIN_SLA' ? 'Success' : 'None') }" visible="{drilldown>/isSla}" />
                             <ObjectNumber number="{drilldown>processingDays}" unit="{i18n>daysScale}" visible="{drilldown>/isProcessing}" />
                         </cells>

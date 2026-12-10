@@ -54,5 +54,10 @@ sap.ui.define([], () => {
         if (["fdd:aging", "averageProcessing", "trends"].includes(key)) return "time";
         return "activity";
     }
-    return { palette, status, chartProperties, catalogueTone };
+    function utcTimestamp(value) {
+        if (!value) return "—";
+        const date = new Date(value);
+        return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 19).replace("T", " ") + " UTC" : "—";
+    }
+    return { palette, status, chartProperties, catalogueTone, utcTimestamp };
 });

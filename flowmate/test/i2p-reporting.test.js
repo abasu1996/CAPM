@@ -108,6 +108,78 @@ test('request and task filters apply without duplicating requests', async () => 
   assert.equal(result.total, 1);
   assert.equal(result.rows[0].requestReference, 'REQ-1');
 });
+
+test('category drilldowns have exactly the tile volume, even for closed and future tasks', async () => {
+  for (const row of (await read('category')).rows) {
+    const filter = row.categoryCode === 'YET_TO_SUBMIT' ? { statusCode: 'DRAFT' } : { categoryCode: row.categoryCode };
+    assert.equal((await read('transactions', filter)).total, row.volume, row.categoryCode);
+  }
+  assert.deepEqual((await read('users', { userId: id(901) })).rows.map(r => r.processorName), ['Bob']);
+});
+
+test('sent-back requests are not counted as pending; unmaintained escalation is not a report column', async () => {
+  await db.run(UPDATE('flowmate.db.ProcessRequests', id(3)).set({ status_code: 'SENT_BACK' }));
+  try {
+    const result = await read('volume', { statusCode: 'SENT_BACK' });
+    assert.equal(result.total, 1);
+    assert.equal(Number(result.rows[0].pendingVolume), 0);
+    assert.equal(Number(result.rows[0].sentBackVolume), 1);
+    assert.ok(!result.columns.some(c => c.key === 'escalatedVolume'));
+  } finally { await db.run(UPDATE('flowmate.db.ProcessRequests', id(3)).set({ status_code: 'IN_PROGRESS' })); }
+});
+
+test('WHT mentioned in a submission step does not make it a clearance task', async () => {
+  await db.run(UPDATE('flowmate.db.ProcessTasks', id(23)).set({ taskName: 'User submits invoice with WHT clearance' }));
+  try { assert.deepEqual((await read('wht')).rows.map(r => r.taskId), [id(25)]); }
+  finally { await db.run(UPDATE('flowmate.db.ProcessTasks', id(23)).set({ taskName: 'Quality Check' })); }
+});
+
+test('rejected historical requests use the audited manual close timestamp without writing it back', async () => {
+  const closed = day(-2);
+  await db.run(UPDATE('flowmate.db.ProcessRequests', id(3)).set({ status_code: 'REJECTED' }));
+  await db.run(INSERT.into('flowmate.db.ProcessHistory').entries({ ID: id(61), request_ID: id(3),
+    createdAt: closed, action: 'STATUS_CHANGED', oldStatus: 'IN_PROGRESS', newStatus: 'REJECTED', actor: 'Bob' }));
+  try {
+    const result = await db.run(SELECT.one.from('flowmate.db.OverallSlaReport').where({ ID: id(3) }));
+    assert.equal(result.slaResult, 'WITHIN_SLA');
+    assert.equal(Date.parse(result.completedAt), Date.parse(closed));
+    const req = request(); req.data = { requestId: id(3) };
+    const audit = await cds.tx(req, () => service._i2pActivities(req));
+    assert.equal(audit.total, 1); // no synthetic rows for tasks
+    assert.equal(audit.rows[0].actor, 'Bob');
+    assert.equal(audit.rows[0].newStatus, 'REJECTED');
+    assert.equal(audit.rows[0].slaResult, 'WITHIN_SLA');
+    assert.equal((await db.run(SELECT.one.from('flowmate.db.ProcessRequests').where({ ID: id(3) }))).completedAt, null);
+  } finally {
+    await db.run(cds.ql.DELETE.from('flowmate.db.ProcessHistory').where({ ID: id(61) }));
+    await db.run(UPDATE('flowmate.db.ProcessRequests', id(3)).set({ status_code: 'IN_PROGRESS' }));
+  }
+});
+
+test('dashboard PDF paginates beyond 16 subflows without spurious one-line pages', async () => {
+  const rows = Array.from({ length: 80 }, (_, i) => ({ mainFlowName: 'PO', subFlowName: 'Subflow-' + (i + 1),
+    completedVolume: 1, averageProcessingDays: 2 }));
+  const pdf = await service._renderReportDashboardPdf('averageprocessing', { overallAverageProcessingDays: 2,
+    completedProcessingVolume: 80, mainFlowProcessingMetrics: [], subFlowProcessingMetrics: rows },
+  { fromDateTime: day(-30), toDateTime: day(0) });
+  const pages = (pdf.content.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
+  assert.ok(pages >= 4 && pages <= 6, 'Unexpected page count: ' + pages);
+  if (process.env.I2P_DASHBOARD_PDF_SAMPLE) require('node:fs').writeFileSync(process.env.I2P_DASHBOARD_PDF_SAMPLE, pdf.content);
+});
+
+test('wide user exports can render without sending any chart SVG or dropping rows', async () => {
+  const columns = Array.from({ length: 16 }, (_, i) => ({ key: 'c' + i, label: 'Column ' + i }));
+  const rows = Array.from({ length: 150 }, (_, i) => ({
+    ...Object.fromEntries(columns.map(c => [c.key, c.key + '-row-' + i])),
+    processorName: 'User ' + i, volume: 150 - i
+  }));
+  const pdf = await service._i2pReportPdf({ title: 'User-wise Volume and Status', note: '', total: rows.length, rows },
+    columns, dates, [], 'users');
+  const pages = (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
+  // Chart followed by paired table pages for each row range, without blank footer pages.
+  assert.ok(pages > 10 && pages < 19 && pages % 2 === 1, 'Unexpected page count: ' + pages);
+  if (process.env.I2P_WIDE_PDF_SAMPLE) require('node:fs').writeFileSync(process.env.I2P_WIDE_PDF_SAMPLE, pdf);
+});
 test('non-admin reports and activity details enforce request visibility and draft privacy', async () => {
   const req = request(false);
   const result = await read('master', {}, {}, req);
