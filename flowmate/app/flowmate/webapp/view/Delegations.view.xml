@@ -83,7 +83,7 @@
                         }
                     }">
                     <columns>
-                        <Column><Text text="{i18n>referenceNumberLabel}" /></Column>
+                        <!-- <Column><Text text="{i18n>referenceNumberLabel}" /></Column> -->
                         <Column><Text text="{i18n>delegatorLabel}" /></Column>
                         <Column><Text text="{i18n>delegateLabel}" /></Column>
                         <Column><Text text="{i18n>startDateLabel}" /></Column>
@@ -96,7 +96,7 @@
                     <items>
                         <ColumnListItem>
                             <cells>
-                                <Text text="{referenceNumber}" />
+                                <!-- <Text text="{referenceNumber}" /> -->
                                 <ObjectIdentifier title="{= ${delegatorUser/displayName} || ${delegator} }" text="{createdBy}" />
                                 <ObjectIdentifier title="{= ${delegateUser/displayName} || ${delegate} }" />
                                 <Text text="{startDate}" />

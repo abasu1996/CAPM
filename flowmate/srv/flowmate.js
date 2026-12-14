@@ -8215,7 +8215,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
         assigneeEmail: aEmails,
         assigneeName: sAssigneeName || "",
         taskUrl: this._assignmentUrl(req, request?.ID || task.request_ID, task.ID),
-        assignedDate: this._now(),
+        assignedDate: this._formatNotificationDateTime(this._now()),
         requesterName: request?.requester || "",
         requestId: request?.referenceNumber || request?.ID || task.request_ID || "",
         processorTeam: task.processorTeamName || "",
@@ -8394,8 +8394,19 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(sValue)) {
       return sValue;
     }
-    const oDate = new Date(sValue);
-    return Number.isNaN(oDate.getTime()) ? sValue : oDate.toISOString();
+    return this._formatNotificationDateTime(sValue);
+  }
+
+  _formatNotificationDateTime(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return value ? String(value) : "";
+    }
+    return new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "medium",
+      timeZone: "Asia/Colombo"
+    }).format(date);
   }
 
   _formatBreachDuration(dueDate, iNow = Date.now()) {

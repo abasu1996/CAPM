@@ -124,7 +124,7 @@
                                                 press=".onRelatedRequestPress" />
                                         </VBox>
                                         <Text
-                                            text="{path: 'createdAt', type: 'sap.ui.model.type.DateTime', formatOptions: {pattern: 'yyyy-MM-dd HH:mm'}}" />
+                                            text="{path: 'createdAt', type: 'sap.ui.model.type.DateTime', formatOptions: {pattern: 'yyyy-MM-dd HH:mm a'}}" />
                                         <Text text="{stepNo}" />
                                         <ObjectStatus
                                             text="{= ${isMandatory} ? ${i18n>mandatoryLabel} : ${i18n>optionalLabel} }"

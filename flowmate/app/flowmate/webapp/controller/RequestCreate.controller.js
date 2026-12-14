@@ -11,6 +11,8 @@ sap.ui.define([
 
     const MAX_ATTACHMENT_SIZE_MB = 400;
     const MAX_ATTACHMENT_SIZE_BYTES = MAX_ATTACHMENT_SIZE_MB * 1024 * 1024;
+    const AUTHORITY_VENDOR_ACCOUNT_GROUPS = ["ZNAU", "ZNGR"];
+    const EMPLOYEE_VENDOR_ACCOUNT_GROUP = "ZEMP";
 
     const FTK_FACTORING_PO_VALIDATION = {
         required: ["paymentCategory_code", "businessEntity_code", "vendor_ID", "vendorCode", "vendorName"],
@@ -1640,11 +1642,14 @@ sap.ui.define([
 
             oBinding.filter([
                 new Filter({
-                    filters: [
-                        new Filter("teamCode", FilterOperator.Contains, sQuery),
-                        new Filter("name", FilterOperator.Contains, sQuery),
-                        new Filter("description", FilterOperator.Contains, sQuery)
-                    ],
+                    filters: ["teamCode", "name", "description"].map((sProperty) =>
+                        new Filter({
+                            path: sProperty,
+                            operator: FilterOperator.Contains,
+                            value1: sQuery,
+                            caseSensitive: false
+                        })
+                    ),
                     and: false
                 })
             ]);
@@ -1668,6 +1673,8 @@ sap.ui.define([
         },
 
         onVendorValueHelpRequest() {
+            this._sVendorHelpTarget = null;
+            this._applyVendorValueHelpFilters();
             this.byId("requestCreateVendorValueHelpDialog").open();
         },
 
@@ -1694,26 +1701,7 @@ sap.ui.define([
 
         onVendorValueHelpSearch(oEvent) {
             const sQuery = (oEvent.getParameter("value") || "").trim();
-            const oBinding = oEvent.getSource().getBinding("items");
-            const oActiveFilter = new Filter("isActive", FilterOperator.EQ, true);
-
-            if (!sQuery) {
-                oBinding.filter([oActiveFilter]);
-                return;
-            }
-
-            oBinding.filter([
-                oActiveFilter,
-                new Filter({
-                    filters: ["vendorCode", "vendorName", "vendorEmail"].map((sProperty) => new Filter({
-                        path: sProperty,
-                        operator: FilterOperator.Contains,
-                        value1: sQuery,
-                        caseSensitive: false
-                    })),
-                    and: false
-                })
-            ]);
+            this._applyVendorValueHelpFilters(sQuery, oEvent.getSource());
         },
 
         // onVendorValueHelpConfirm(oEvent) {
@@ -1745,10 +1733,11 @@ sap.ui.define([
             oEvent.getSource().getBinding("items")?.filter([
                 new Filter("isActive", FilterOperator.EQ, true)
             ]);
+            this._sVendorHelpTarget = null;
         },
         onAuthorityVendorSuggest(oEvent) {
             this._filterSuggestionItems(oEvent, ["vendorCode", "vendorName", "vendorEmail"], [
-                new Filter("isActive", FilterOperator.EQ, true)
+                ...this._vendorScopeFilters("authority")
             ]);
         },
         onAuthorityVendorSuggestionSelected(oEvent) {
@@ -1769,7 +1758,7 @@ sap.ui.define([
 
         onEmployeeVendorSuggest(oEvent) {
             this._filterSuggestionItems(oEvent, ["vendorCode", "vendorName", "vendorEmail"], [
-                new Filter("isActive", FilterOperator.EQ, true)
+                ...this._vendorScopeFilters("employee")
             ]);
         },
         onEmployeeVendorSuggestionSelected(oEvent) {
@@ -1789,11 +1778,49 @@ sap.ui.define([
         },
         onAuthorityVendorValueHelpRequest() {
             this._sVendorHelpTarget = "authority";
+            this._applyVendorValueHelpFilters();
             this.byId("requestCreateVendorValueHelpDialog").open();
         },
         onEmployeeVendorValueHelpRequest() {
             this._sVendorHelpTarget = "employee";
+            this._applyVendorValueHelpFilters();
             this.byId("requestCreateVendorValueHelpDialog").open();
+        },
+        _vendorScopeFilters(sTarget = this._sVendorHelpTarget) {
+            const aFilters = [new Filter("isActive", FilterOperator.EQ, true)];
+            const aAccountGroups = sTarget === "authority"
+                ? AUTHORITY_VENDOR_ACCOUNT_GROUPS
+                : sTarget === "employee" ? [EMPLOYEE_VENDOR_ACCOUNT_GROUP] : [];
+
+            if (aAccountGroups.length === 1) {
+                aFilters.push(new Filter("AccountGroup", FilterOperator.EQ, aAccountGroups[0]));
+            } else if (aAccountGroups.length > 1) {
+                aFilters.push(new Filter({
+                    filters: aAccountGroups.map((sAccountGroup) =>
+                        new Filter("AccountGroup", FilterOperator.EQ, sAccountGroup)),
+                    and: false
+                }));
+            }
+            return aFilters;
+        },
+        _applyVendorValueHelpFilters(sQuery = "", oDialog = this.byId("requestCreateVendorValueHelpDialog")) {
+            const oBinding = oDialog?.getBinding("items");
+            if (!oBinding) {
+                return;
+            }
+            const aFilters = this._vendorScopeFilters();
+            if (sQuery) {
+                aFilters.push(new Filter({
+                    filters: ["vendorCode", "vendorName", "vendorEmail"].map((sProperty) => new Filter({
+                        path: sProperty,
+                        operator: FilterOperator.Contains,
+                        value1: sQuery,
+                        caseSensitive: false
+                    })),
+                    and: false
+                }));
+            }
+            oBinding.filter(aFilters);
         },
         onCustomerValueHelpRequest() {
             this.byId("requestCreateCustomerValueHelpDialog").open();
@@ -2885,12 +2912,14 @@ sap.ui.define([
 
             if (sQuery) {
                 aFilters.push(new Filter({
-                    filters: [
-                        new Filter("code", FilterOperator.Contains, sQuery),
-                        new Filter("name", FilterOperator.Contains, sQuery),
-                        new Filter("descr", FilterOperator.Contains, sQuery),
-                        new Filter("processOwner", FilterOperator.Contains, sQuery)
-                    ],
+                    filters: ["code", "name", "descr", "processOwner"].map((sProperty) =>
+                        new Filter({
+                            path: sProperty,
+                            operator: FilterOperator.Contains,
+                            value1: sQuery,
+                            caseSensitive: false
+                        })
+                    ),
                     and: false
                 }));
             }

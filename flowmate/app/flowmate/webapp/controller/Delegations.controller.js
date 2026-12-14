@@ -30,7 +30,7 @@ sap.ui.define([
             oBinding.filter([
                 new Filter({
                     filters: [
-                        new Filter("referenceNumber", FilterOperator.Contains, sQuery),
+                        // new Filter("referenceNumber", FilterOperator.Contains, sQuery),
                         new Filter("delegatorUser/displayName", FilterOperator.Contains, sQuery),
                         new Filter("delegateUser/displayName", FilterOperator.Contains, sQuery),
                         new Filter("delegator", FilterOperator.Contains, sQuery),

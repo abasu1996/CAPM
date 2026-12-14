@@ -19,7 +19,7 @@ entity Users : cuid, managed {
   referenceNumber   : String(30);
   userPrincipalName : String(255);
   displayName       : String(160) not null;
-  email             : String(255) not null;
+  email             : String(255); // empty for people loaded by name only
   azureObjectId     : String(100);
   department        : String(100);
   @title: 'Role'
@@ -416,4 +416,12 @@ entity ScopePcc : cuid, managed {
 entity ProjectTypePcc : cuid, managed {
   projectType : String(20) not null;
   isActive    : Boolean default true;
+}
+
+entity PIRApprovers : cuid, managed {
+  purchasingGroup : String(40) not null;
+  description     : String(180);
+  ccL1Approver    : Association to one Users @assert.target; // CC L1 Approver (UD) - CXO-1
+  scmBuyer        : Association to one Users @assert.target;
+  isActive        : Boolean default true;
 }

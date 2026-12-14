@@ -684,6 +684,9 @@
       "name": "Flowmate Common — Payment Terms"
     },
     {
+      "name": "Flowmate Common — PIRApprovers"
+    },
+    {
       "name": "Flowmate Common — Plant"
     },
     {
@@ -117662,6 +117665,481 @@
         "x-cap-service": "CommonMasterDataService"
       }
     },
+    "/odata/v4/flowmate-common/PIRApprovers": {
+      "get": {
+        "summary": "Retrieves a list of PIR approvers.",
+        "tags": [
+          "Flowmate Common — PIRApprovers"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/top"
+          },
+          {
+            "$ref": "#/components/parameters/skip"
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "name": "$filter",
+            "description": "Filter items by property values, see [Filtering](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionfilter)",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/count"
+          },
+          {
+            "name": "$orderby",
+            "description": "Order items by property values, see [Sorting](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionorderby)",
+            "in": "query",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ID",
+                  "ID desc",
+                  "createdAt",
+                  "createdAt desc",
+                  "createdBy",
+                  "createdBy desc",
+                  "modifiedAt",
+                  "modifiedAt desc",
+                  "modifiedBy",
+                  "modifiedBy desc",
+                  "purchasingGroup",
+                  "purchasingGroup desc",
+                  "description",
+                  "description desc",
+                  "ccL1Approver_ID",
+                  "ccL1Approver_ID desc",
+                  "scmBuyer_ID",
+                  "scmBuyer_ID desc",
+                  "isActive",
+                  "isActive desc"
+                ]
+              }
+            }
+          },
+          {
+            "name": "$select",
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "in": "query",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ID",
+                  "createdAt",
+                  "createdBy",
+                  "modifiedAt",
+                  "modifiedBy",
+                  "purchasingGroup",
+                  "description",
+                  "ccL1Approver_ID",
+                  "scmBuyer_ID",
+                  "isActive"
+                ]
+              }
+            }
+          },
+          {
+            "name": "$expand",
+            "description": "The value of $expand query option is a comma-separated list of navigation property names, stream property names, or $value indicating the stream content of a media-entity. The corresponding related entities and stream values will be represented inline, see [Expand](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionexpand)",
+            "in": "query",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "*",
+                  "ccL1Approver",
+                  "scmBuyer"
+                ]
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retrieved PIR approvers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "title": "Collection of PIRApprovers",
+                  "properties": {
+                    "@count": {
+                      "$ref": "#/components/schemas/count"
+                    },
+                    "value": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CommonMasterDataService.PIRApprovers"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-flowmate-project": "flowmate-common",
+        "x-cap-service": "CommonMasterDataService"
+      },
+      "post": {
+        "summary": "Creates a single PIR approver.",
+        "tags": [
+          "Flowmate Common — PIRApprovers"
+        ],
+        "requestBody": {
+          "description": "New PIR approver",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommonMasterDataService.PIRApprovers-create"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created PIR approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonMasterDataService.PIRApprovers"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-flowmate-project": "flowmate-common",
+        "x-cap-service": "CommonMasterDataService"
+      }
+    },
+    "/odata/v4/flowmate-common/PIRApprovers({ID})": {
+      "parameters": [
+        {
+          "description": "key: ID",
+          "in": "path",
+          "name": "ID",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Retrieves a single PIR approver.",
+        "tags": [
+          "Flowmate Common — PIRApprovers"
+        ],
+        "parameters": [
+          {
+            "name": "$select",
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "in": "query",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ID",
+                  "createdAt",
+                  "createdBy",
+                  "modifiedAt",
+                  "modifiedBy",
+                  "purchasingGroup",
+                  "description",
+                  "ccL1Approver_ID",
+                  "scmBuyer_ID",
+                  "isActive"
+                ]
+              }
+            }
+          },
+          {
+            "name": "$expand",
+            "description": "The value of $expand query option is a comma-separated list of navigation property names, stream property names, or $value indicating the stream content of a media-entity. The corresponding related entities and stream values will be represented inline, see [Expand](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionexpand)",
+            "in": "query",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "*",
+                  "ccL1Approver",
+                  "scmBuyer"
+                ]
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retrieved PIR approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonMasterDataService.PIRApprovers"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-flowmate-project": "flowmate-common",
+        "x-cap-service": "CommonMasterDataService"
+      },
+      "patch": {
+        "summary": "Changes a single PIR approver.",
+        "tags": [
+          "Flowmate Common — PIRApprovers"
+        ],
+        "requestBody": {
+          "description": "New property values",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommonMasterDataService.PIRApprovers-update"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-flowmate-project": "flowmate-common",
+        "x-cap-service": "CommonMasterDataService"
+      },
+      "delete": {
+        "summary": "Deletes a single PIR approver.",
+        "tags": [
+          "Flowmate Common — PIRApprovers"
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-flowmate-project": "flowmate-common",
+        "x-cap-service": "CommonMasterDataService"
+      }
+    },
+    "/odata/v4/flowmate-common/PIRApprovers({ID})/ccL1Approver": {
+      "parameters": [
+        {
+          "description": "key: ID",
+          "in": "path",
+          "name": "ID",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Retrieves cc L1 approver of a PIR approver.",
+        "tags": [
+          "Flowmate Common — PIRApprovers",
+          "Flowmate Common — Users"
+        ],
+        "parameters": [
+          {
+            "name": "$select",
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "in": "query",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ID",
+                  "createdAt",
+                  "createdBy",
+                  "modifiedAt",
+                  "modifiedBy",
+                  "referenceNumber",
+                  "userPrincipalName",
+                  "displayName",
+                  "email",
+                  "azureObjectId",
+                  "department",
+                  "role_code",
+                  "userType",
+                  "manager_ID",
+                  "isActive"
+                ]
+              }
+            }
+          },
+          {
+            "name": "$expand",
+            "description": "The value of $expand query option is a comma-separated list of navigation property names, stream property names, or $value indicating the stream content of a media-entity. The corresponding related entities and stream values will be represented inline, see [Expand](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionexpand)",
+            "in": "query",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "*",
+                  "role",
+                  "manager"
+                ]
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retrieved cc L1 approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonMasterDataService.Users"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-flowmate-project": "flowmate-common",
+        "x-cap-service": "CommonMasterDataService"
+      }
+    },
+    "/odata/v4/flowmate-common/PIRApprovers({ID})/scmBuyer": {
+      "parameters": [
+        {
+          "description": "key: ID",
+          "in": "path",
+          "name": "ID",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Retrieves scm buyer of a PIR approver.",
+        "tags": [
+          "Flowmate Common — PIRApprovers",
+          "Flowmate Common — Users"
+        ],
+        "parameters": [
+          {
+            "name": "$select",
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "in": "query",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ID",
+                  "createdAt",
+                  "createdBy",
+                  "modifiedAt",
+                  "modifiedBy",
+                  "referenceNumber",
+                  "userPrincipalName",
+                  "displayName",
+                  "email",
+                  "azureObjectId",
+                  "department",
+                  "role_code",
+                  "userType",
+                  "manager_ID",
+                  "isActive"
+                ]
+              }
+            }
+          },
+          {
+            "name": "$expand",
+            "description": "The value of $expand query option is a comma-separated list of navigation property names, stream property names, or $value indicating the stream content of a media-entity. The corresponding related entities and stream values will be represented inline, see [Expand](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionexpand)",
+            "in": "query",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "*",
+                  "role",
+                  "manager"
+                ]
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retrieved scm buyer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonMasterDataService.Users"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-flowmate-project": "flowmate-common",
+        "x-cap-service": "CommonMasterDataService"
+      }
+    },
     "/odata/v4/flowmate-common/PaymentTerms": {
       "get": {
         "summary": "Retrieves a list of payment terms.",
@@ -173391,6 +173869,152 @@
           }
         }
       },
+      "CommonMasterDataService.PIRApprovers": {
+        "title": "PIRApprovers",
+        "type": "object",
+        "properties": {
+          "ID": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "string",
+            "maxLength": 255,
+            "nullable": true,
+            "description": "{i18n>UserID.Description}"
+          },
+          "modifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "nullable": true
+          },
+          "modifiedBy": {
+            "type": "string",
+            "maxLength": 255,
+            "nullable": true,
+            "description": "{i18n>UserID.Description}"
+          },
+          "purchasingGroup": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 180,
+            "nullable": true
+          },
+          "ccL1Approver": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommonMasterDataService.Users"
+              }
+            ],
+            "nullable": true
+          },
+          "ccL1Approver_ID": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "nullable": true
+          },
+          "scmBuyer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommonMasterDataService.Users"
+              }
+            ],
+            "nullable": true
+          },
+          "scmBuyer_ID": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean",
+            "nullable": true,
+            "default": true
+          }
+        }
+      },
+      "CommonMasterDataService.PIRApprovers-create": {
+        "title": "PIRApprovers (for create)",
+        "type": "object",
+        "properties": {
+          "ID": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef"
+          },
+          "purchasingGroup": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 180,
+            "nullable": true
+          },
+          "ccL1Approver_ID": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "nullable": true
+          },
+          "scmBuyer_ID": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean",
+            "nullable": true,
+            "default": true
+          }
+        }
+      },
+      "CommonMasterDataService.PIRApprovers-update": {
+        "title": "PIRApprovers (for update)",
+        "type": "object",
+        "properties": {
+          "purchasingGroup": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 180,
+            "nullable": true
+          },
+          "ccL1Approver_ID": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "nullable": true
+          },
+          "scmBuyer_ID": {
+            "type": "string",
+            "format": "uuid",
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean",
+            "nullable": true,
+            "default": true
+          }
+        }
+      },
       "CommonMasterDataService.PaymentTerms": {
         "title": "PaymentTerms",
         "type": "object",
@@ -176071,7 +176695,8 @@
           },
           "email": {
             "type": "string",
-            "maxLength": 255
+            "maxLength": 255,
+            "nullable": true
           },
           "azureObjectId": {
             "type": "string",
@@ -176153,7 +176778,8 @@
           },
           "email": {
             "type": "string",
-            "maxLength": 255
+            "maxLength": 255,
+            "nullable": true
           },
           "azureObjectId": {
             "type": "string",
@@ -176214,7 +176840,8 @@
           },
           "email": {
             "type": "string",
-            "maxLength": 255
+            "maxLength": 255,
+            "nullable": true
           },
           "azureObjectId": {
             "type": "string",

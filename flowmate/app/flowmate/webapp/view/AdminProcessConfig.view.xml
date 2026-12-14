@@ -295,7 +295,7 @@
                                 </cells></ColumnListItem></items>
                             </Table>
                         </IconTabFilter>
-                        <IconTabFilter icon="sap-icon://drop-down-list" text="{i18n>requestDropdownConfigTitle}">
+                        <!-- <IconTabFilter icon="sap-icon://drop-down-list" text="{i18n>requestDropdownConfigTitle}">
                             <OverflowToolbar class="flowmateToolbar">
                                 <Title text="{i18n>requestDropdownConfigTitle}" />
                                 <ToolbarSpacer />
@@ -321,7 +321,7 @@
                                     </Button>
                                 </cells></ColumnListItem></items>
                             </Table>
-                        </IconTabFilter>
+                        </IconTabFilter> -->
                         <IconTabFilter icon="sap-icon://key-user-settings" text="{i18n>rolesConfigTitle}">
                             <OverflowToolbar class="flowmateToolbar">
                                 <Title text="{i18n>rolesConfigTitle}" />

@@ -133,6 +133,16 @@ entity Customers as projection on db.Customers;
   ]
   entity PurchasingGroups as projection on db.PurchasingGroups;
 
+  @restrict: [
+    { grant: 'READ', to: ['MasterDataRead', 'MasterDataAdmin', 'UserProvisioning'] },
+    { grant: '*', to: 'MasterDataAdmin' }
+  ]
+  entity PIRApprovers as projection on db.PIRApprovers {
+    *,
+    ccL1Approver : redirected to Users,
+    scmBuyer     : redirected to Users
+  };
+
      @restrict: [
     { grant: 'READ', to: ['MasterDataRead', 'MasterDataAdmin', 'UserProvisioning'] },
     { grant: '*', to: 'MasterDataAdmin' }
