@@ -44,3 +44,16 @@ test("My Team Tasks can reuse its prevalidated membership scope", () => {
 
   assert.equal(task.canAssignToMe, true);
 });
+
+test("email visibility fails closed when login matches multiple active users", async () => {
+  const service = serviceFixture();
+  service.masterEntities = { Users: "CommonMasterDataService.Users" };
+  service.master = { run: async () => [
+    { ID: "one", email: "Person@Example.Test" },
+    { ID: "two", email: "person@example.test" }
+  ] };
+  await assert.rejects(() => service._currentReservationUser({
+    user: { id: "person@example.test", attr: { email: "person@example.test" } },
+    reject(code, message) { throw Object.assign(new Error(message), { code }); }
+  }), { code: 409 });
+});

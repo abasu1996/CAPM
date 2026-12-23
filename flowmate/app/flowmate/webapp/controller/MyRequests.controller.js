@@ -151,7 +151,7 @@ sap.ui.define([
             this.getView().getModel("viewState").setProperty("/showReservedOnly", this._bShowReservedOnly);
             this.getView().getModel("viewState").setProperty(
                 "/requestEntitySet",
-                this._bShowUnreservedOnly ? "TeamUnreservedRequests" : "ProcessRequests"
+                this._bShowUnreservedOnly ? "TeamUnreservedRequests" : this._bShowReservedOnly ? "MyReservedRequests" : "ProcessRequests"
             );
             if (this._bShowUnreservedOnly) {
                 this._loadRequestFilterQueries();
@@ -202,13 +202,8 @@ sap.ui.define([
                 oBindingParams.filters.push(new Filter("status_code", FilterOperator.NE, "PENDING_APPROVAL"));
                 this._addUnreservedQueueFilters(oBindingParams.filters);
             }
-            if (this._bShowReservedOnly) {
-                oBindingParams.filters.push(new Filter(
-                    "reservedByUser_ID",
-                    FilterOperator.EQ,
-                    this._sCurrentReservationUserId || "00000000-0000-0000-0000-000000000000"
-                ));
-            }
+            // MyReservedRequests applies the same server-side email-aware
+            // predicate as the Reserved Requests tile count.
             this._addRequestSearchFilter(oBindingParams.filters);
             oEvents.dataRequested = (...aArgs) => {
                 fnDataRequested?.(...aArgs);

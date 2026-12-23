@@ -1,0 +1,58 @@
+Flowmate personal-record visibility - email-aware filtering
+
+Scope:
+  Personal request/task lists, reserved-request count/list, My Tasks,
+  pending-approval task filters, expanded request tasks and reporting scope
+  use the same normalized, persisted email-aware ownership predicates.
+  When an ownership snapshot is absent, the existing UUID is a legacy fallback.
+  An email snapshot belonging to a different email does not fall back to UUID.
+
+UUIDs remain authoritative for:
+  Database relationships, write/action authorization, team memberships,
+  primary-team selection, active delegation and assignment selection.
+  Email visibility does not transfer an old assignment, LoA approval power,
+  team membership or delegation to a recreated account. Administrators must
+  reassign/restore these explicitly under the existing authorization rules.
+  Do not recreate a different person with a former employee's email address.
+
+New additive database fields:
+  ProcessRequests.requesterEmail
+  ProcessRequests.reservedByEmail
+  ProcessTasks.assignedUserEmail
+  These are server-managed snapshots, not caller-supplied ownership claims.
+  Existing processorEmail is retained. No UUID keys are replaced.
+  MyReservedRequests is a read-only, user-scoped service projection. Its filter
+  is the same predicate used by getRequestReservationCounts.
+
+Rollout order:
+  1. Take the normal verified HANA export/backup.
+  2. Deploy schema and reporting-view changes through the existing seed-safe
+     deployment workflow. Do not reseed CSVs.
+  3. Deploy the service and UI together. Do not point this service version at
+     a database lacking the new columns.
+  4. Generate and review a historical-email backfill plan.
+  5. Resolve conflicting or missing identities using a verified recovery export.
+     Then apply only the reviewed snapshot repairs.
+  No live database deployment or backfill is performed by this implementation.
+
+Dry-run example (from the flowmate directory, with Node 22):
+  npx cds bind --profile hybrid --exec -- node scripts/backfill-record-emails.js --report /absolute/new-report.json
+
+Apply example, only after backup and review:
+  npx cds bind --profile hybrid --exec -- node scripts/backfill-record-emails.js --apply --identity-map /absolute/verified-map.json --report /absolute/new-apply-report.json
+
+Identity map format:
+  { "deleted-users-original-UUID": "verified.person@example.com" }
+  Supply mappings only after an administrator verifies the same-person identity.
+  The script never guesses from display names or createdBy. It does not modify
+  users, UUID relationships, tasks' status, workflow, teams or delegated powers.
+  Reports are created exclusively with owner-only permissions; existing files
+  cannot be overwritten. Apply aborts on conflicts, unresolved owners (unless
+  --allow-unresolved is deliberately supplied), or concurrent row changes.
+  All apply operations run in one transaction. Retain the report's before-values.
+
+Historical limitation:
+  A deleted requester with no surviving email snapshot cannot be reconstructed
+  safely from an orphaned UUID alone. Such records remain unresolved until
+  a verified mapping is supplied. Existing team queues continue to require
+  current active team membership on the recreated user's current UUID.

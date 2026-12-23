@@ -26,6 +26,7 @@
   },
   "scripts": {
     "test:reporting": "node --test test/i2p-reporting.test.js",
+    "test:identity": "node --test test/record-email-backfill.test.js test/i2p-reporting.test.js",
     "test:loa": "node --test test/loa-workflow.test.js",
     "start": "cds-serve",
     "build": "cds build --production --opts contentHdbtabledata=false && node ../scripts/ci/remove-hana-seed-artifacts.js gen/db",

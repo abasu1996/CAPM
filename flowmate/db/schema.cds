@@ -406,10 +406,14 @@ entity ProcessRequests : cuid, managed {
     documentArchiveUrl : String(2048);
     ivArchivalUrl : String(2048);
     requester   : String(100);
+    @Core.Computed
+    requesterEmail : String(255);
     processor   : String(255);
     processorEmail : String(255);
     processorTeamName : String(150);
     reservedBy  : String(255);
+    @Core.Computed
+    reservedByEmail : String(255);
     reservedAt  : DateTime;
     department  : String(100);
     amount      : Decimal(15, 2);
@@ -593,6 +597,8 @@ entity ProcessTasks : cuid, managed {
     stepNo      : Integer;
     taskName    : String(100);
     assignedTo  : String(100);
+    @Core.Computed
+    assignedUserEmail : String(255);
     processor   : String(255);
     processorEmail : String(255);
     processorTeamName : String(150);

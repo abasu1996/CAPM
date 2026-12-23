@@ -430,3 +430,50 @@ test('activity drilldown links preserve filters, distinguish users and select ex
   assert.equal(controller._activityAction('LOA_APPROVED').state, 'Success');
   assert.equal(controller._activityAction('SENT_BACK').state, 'Warning');
 });
+
+test('email-aware visibility survives user recreation without transferring UUID action permissions', async () => {
+  const owner = { user: { ID: id(920), email: ' returning@example.test ' } };
+  const oldId = id(919);
+  const oldResolver = service._currentReservationUser;
+  service._currentReservationUser = async () => owner;
+  const requests = [
+    { ID: id(81), referenceNumber: 'REQ-EMAIL', requesterUser_ID: oldId, requesterEmail: ' Returning@Example.Test ',
+      reservedBy: 'Returning User', reservedByUser_ID: oldId, reservedByEmail: 'returning@example.test',
+      processorUser_ID: oldId, processorEmail: 'returning@example.test' },
+    { ID: id(82), referenceNumber: 'REQ-OTHER', requesterUser_ID: owner.user.ID, requesterEmail: 'someoneelse@example.test' }
+  ].map(row => ({ ...row, status_code: 'IN_PROGRESS', createdAt: day(-1), currentStep: 2 }));
+  const tasks = [
+    { ID: id(83), request_ID: id(81), processorUser_ID: oldId, processorEmail: ' RETURNING@example.test ' },
+    { ID: id(84), request_ID: id(81), processorUser_ID: owner.user.ID, processorEmail: 'someoneelse@example.test' },
+    { ID: id(85), request_ID: id(81), assignedUser_ID: oldId, assignedUserEmail: 'returning@example.test' }
+  ].map(row => ({ ...row, taskName: 'Payment Run', status_code: 'OPEN', stepNo: 2, createdAt: day(-1) }));
+  await db.run(INSERT.into('flowmate.db.ProcessRequests').entries(requests));
+  await db.run(INSERT.into('flowmate.db.ProcessTasks').entries(tasks));
+  try {
+    const visible = await read('transactions', {}, {}, request(false, owner.user.ID));
+    assert.ok(visible.rows.some(r => r.requestId === id(81)));
+    assert.ok(!visible.rows.some(r => r.requestId === id(82)));
+    const q = SELECT.from('flowmate.db.ProcessTasks').where({ xpr: service._taskAssignmentPredicates(owner) });
+    const assigned = await db.run(q);
+    assert.deepEqual(assigned.map(t => t.ID).sort(), [id(83), id(85)]);
+    assert.equal(service._taskRecordVisible(tasks[0], owner), true);
+    assert.equal(service._taskRecordVisible(tasks[1], owner), false);
+    assert.equal(service._isTaskAssignedToCurrentUser(tasks[0], owner), false);
+    const reserved = await db.run(SELECT.from('flowmate.db.ProcessRequests').where(service._reservedRecordPredicate(owner)));
+    assert.deepEqual(reserved.map(r => r.ID), [id(81)]);
+    const count = await db.run(SELECT.one.from('flowmate.db.ProcessRequests')
+      .columns('count(ID) as total').where(service._reservedRecordPredicate(owner)));
+    assert.equal(Number(count.total), reserved.length);
+    const legacy = { user: { ID: id(900), email: 'alice@example.test' } };
+    assert.ok((await db.run(SELECT.from('flowmate.db.ProcessTasks').where({ xpr: service._taskAssignmentPredicates(legacy) }))).length);
+    const HANAService = require('@cap-js/hana/lib/HANAService');
+    const renderer = new HANAService.CQN2SQL({ model: db.model });
+    const normalized = require('@cap-js/db-service/lib/cqn4sql')(cds.clone(q), db.model);
+    const { sql } = renderer.render(normalized);
+    assert.doesNotMatch(sql, /\bis(?: not)? \?/i);
+  } finally {
+    service._currentReservationUser = oldResolver;
+    await db.run(cds.ql.DELETE.from('flowmate.db.ProcessTasks').where({ ID: { in: tasks.map(r => r.ID) } }));
+    await db.run(cds.ql.DELETE.from('flowmate.db.ProcessRequests').where({ ID: { in: requests.map(r => r.ID) } }));
+  }
+});

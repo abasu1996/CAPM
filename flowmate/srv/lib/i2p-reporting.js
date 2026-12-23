@@ -132,7 +132,7 @@ module.exports = {
         this._applyVisibleRequestsWhere(q, user, delegates, teams);
         // Drafts never gain team visibility through the reporting endpoints.
         q.where({ xpr: [{ ref: ['status_code'] }, '!=', { val: 'DRAFT' }, 'or',
-          { ref: ['requesterUser_ID'] }, '=', { val: user.user.ID }] });
+          this._recordOwnerPredicate(user, 'requesterUser_ID', 'requesterEmail')] });
       }
     }
     req._i2pScope = { SELECT: q.SELECT };
@@ -160,7 +160,11 @@ module.exports = {
     if (filter.taskStatus && (!has('taskStatus') || filter.categoryCode)) {
       taskFilters.taskStatus = filter.categoryCode && !['OPEN', 'SENT_BACK'].includes(filter.taskStatus) ? '__NO_MATCH__' : filter.taskStatus;
     }
-    if (filter.userId) taskFilters.processorUserId = filter.userId;
+    if (filter.userId) {
+      const user = this.master ? await this._getUser(req, filter.userId, this.masterEntities.Users) : null;
+      taskFilters.xpr = [this._recordOwnerPredicate({ user: { ID: filter.userId, email: user?.email } },
+        'processorUserId', 'ownershipEmail')];
+    }
     if (Object.keys(taskFilters).length) {
       if (has('categoryCode')) q.where(taskFilters);
       else q.where({ requestId: { in: SELECT.from(cds.entities('flowmate.reporting').TaskFacts).columns('requestId').where(taskFilters) } });

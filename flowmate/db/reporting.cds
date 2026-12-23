@@ -44,6 +44,8 @@ view TaskSource as select from db.ProcessTasks as t
     t.processorTeam.ID as processorTeamId,
     t.processorTeamName as teamName,
     t.processorEmail,
+    case when t.processorUser.ID is not null then t.processorEmail
+         else t.assignedUserEmail end as ownershipEmail : String(255),
     t.createdAt as taskCreatedAt,
     coalesce(t.assignedAt, t.createdAt) as pendingSince : Timestamp,
     t.completedAt,

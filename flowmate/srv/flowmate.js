@@ -779,6 +779,11 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         .where({ processorTeam_ID: { in: aTeamIds } });
     });
 
+    this.before("READ", this.entities.MyReservedRequests, async (req) => {
+      const user = await this._currentReservationUser(req, Users);
+      req.query.where(this._reservedRecordPredicate(user));
+    });
+
     this.after("READ", TeamUnreservedRequests, (data) => {
       const aRequests = Array.isArray(data) ? data : [data];
       aRequests.filter(Boolean).forEach((request) => {
@@ -1013,6 +1018,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         return req.reject(400, "The provisioned requester was not found or is inactive");
       }
       cleanInput.requester = this._userDisplayName(requester);
+      cleanInput.requesterEmail = this._recordEmail(requester.email) || null;
       cleanInput.department ||= requester.department;
 
       const processorTeam = await this._getTeam(req, cleanInput.processorTeam_ID, Teams);
@@ -1907,6 +1913,8 @@ module.exports = class FlowmateService extends cds.ApplicationService {
     this.before("CREATE", ProcessRequests, async (req) => {
 
       req.data.referenceNumber = await this._nextReferenceNumber(req, ProcessRequests, "REQ");
+      req.data.requesterEmail = null;
+      req.data.reservedByEmail = null;
       const bIntegrationRequest = this._canProvisionRequests(req);
       if (bIntegrationRequest && !req.data.requesterUser_ID) {
         return req.reject(400, "requesterUser_ID is required for an integration-created request");
@@ -1936,6 +1944,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         }
 
         req.data.requester = this._userDisplayName(oRequester);
+        req.data.requesterEmail = this._recordEmail(oRequester.email) || null;
         req.data.department ||= oRequester.department;
       } else {
         const oCurrentUser = oReservationUser.user;
@@ -1943,6 +1952,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         if (oCurrentUser) {
           req.data.requesterUser_ID = oCurrentUser.ID;
           req.data.requester = this._userDisplayName(oCurrentUser);
+          req.data.requesterEmail = this._recordEmail(oCurrentUser.email) || null;
           req.data.department ||= oCurrentUser.department;
         }
       }
@@ -2030,6 +2040,9 @@ module.exports = class FlowmateService extends cds.ApplicationService {
     });
 
     this.before("UPDATE", ProcessRequests, async (req) => {
+      if (["requesterEmail", "reservedByEmail"].some(field => Object.hasOwn(req.data, field))) {
+        return req.reject(400, "Ownership emails are maintained by the server");
+      }
       if (Object.prototype.hasOwnProperty.call(req.data, "priorityConfig_code")) {
       const oCurrentRequest = await this._getRequest(req, this._requestIdFromReq(req));
       if (!oCurrentRequest) {
@@ -2229,6 +2242,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         subProcessType_code: reportingRequest.subProcessType_code, stepNo: req.data.stepNo
       }));
       Object.assign(req.data, await this._i2pTaskTiming(req, reportingRequest, reportingStep || { stepNo: req.data.stepNo }));
+      Object.assign(req.data, await this._captureTaskRecordEmails(req, req.data, reportingRequest));
     });
 
     this.after("CREATE", ProcessTasks, async (task, req) => {
@@ -2315,6 +2329,11 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       await this._rejectIfParentRequestTerminal(req, oExistingTask.request_ID);
       if (['processorUser_ID', 'assignedUser_ID', 'processorTeam_ID'].some(field =>
         Object.hasOwn(req.data, field) && req.data[field] !== oExistingTask[field])) req.data.assignedAt = this._now();
+      if (Object.hasOwn(req.data, "assignedUser_ID")) {
+        const assignee = req.data.assignedUser_ID ? await this._getUser(req, req.data.assignedUser_ID, Users) : null;
+        if (req.data.assignedUser_ID && !assignee) return req.reject(400, "Selected assignee was not found");
+        req.data.assignedUserEmail = this._recordEmail(assignee?.email) || null;
+      }
 
       if (!req.data.processorUser_ID) {
         return;
@@ -2901,6 +2920,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       await cds.tx(req).run(
         UPDATE(ProcessRequests, requestId).set({
           reservedByUser_ID: oCurrentUser?.ID || null,
+          reservedByEmail: this._recordEmail(oCurrentUser?.email) || null,
           reservedBy: sReservedBy,
           reservedAt: this._now(),
           processorUser_ID: oCurrentUser?.ID || null,
@@ -2953,6 +2973,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       await cds.tx(req).run(
         UPDATE(ProcessRequests, requestId).set({
           reservedByUser_ID: oUser.ID,
+          reservedByEmail: this._recordEmail(oUser.email) || null,
           reservedBy: sDisplayName,
           reservedAt: this._now(),
           processorUser_ID: oUser.ID,
@@ -3234,6 +3255,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         processor: null,
         processorEmail: null,
         reservedByUser_ID: null,
+        reservedByEmail: null,
         reservedBy: null,
         reservedAt: null
       };
@@ -3255,6 +3277,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         await tx.run(UPDATE(ProcessTasks, task.ID).set({
           assignedAt: this._now(),
           assignedUser_ID: null,
+          assignedUserEmail: null,
           processorUser_ID: null,
           processorTeam_ID: oTeam.ID,
           processorTeamName: oTeam.name || oTeam.teamCode,
@@ -3376,6 +3399,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         isTeamTask: true,
         assignedAt: this._now(),
         assignedUser_ID: null,
+        assignedUserEmail: null,
         processorUser_ID: null,
         assignedTo: null,
         processor: null,
@@ -3456,6 +3480,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       await cds.tx(req).run(
         UPDATE(ProcessTasks, taskId).set({
           assignedUser_ID: oCurrentUser.ID,
+          assignedUserEmail: this._recordEmail(oCurrentUser.email) || null,
           assignedAt: this._now(),
           processorUser_ID: oCurrentUser.ID,
           assignedTo: this._userDisplayName(oCurrentUser),
@@ -3478,6 +3503,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         task: {
           ...task,
           assignedUser_ID: oCurrentUser.ID,
+          assignedUserEmail: this._recordEmail(oCurrentUser.email) || null,
           processorUser_ID: oCurrentUser.ID,
           assignedTo: this._userDisplayName(oCurrentUser),
           processor: this._userDisplayName(oCurrentUser),
@@ -3813,11 +3839,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         }
       }
 
-      if (oReservationUser.user?.ID) {
-        qReservedByMe.where({ reservedByUser_ID: oReservationUser.user.ID });
-      } else {
-        qReservedByMe.where({ reservedBy: { in: [oReservationUser.displayName, oReservationUser.principal] } });
-      }
+      qReservedByMe.where(this._reservedRecordPredicate(oReservationUser));
 
       const [oUnreserved, oReserved] = await Promise.all([
         cds.tx(req).run(
@@ -5167,19 +5189,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
   }
 
   _taskAssignmentPredicates(reservationUser, delegatedUserIds = []) {
-    const aPredicates = [];
-
-    const aEffectiveUserIds = [...new Set([
-      reservationUser.user?.ID,
-      ...delegatedUserIds
-    ].filter(Boolean))];
-
-    for (const sUserId of aEffectiveUserIds) {
-      this._addStringEqualsPredicate(aPredicates, "processorUser_ID", sUserId);
-      this._addStringEqualsPredicate(aPredicates, "assignedUser_ID", sUserId);
-    }
-
-    return aPredicates;
+    return this._taskRecordVisibilityPredicates(reservationUser, delegatedUserIds);
   }
 
   _toQueryString(value) {
@@ -5267,7 +5277,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         .columns("ID", "email", "userPrincipalName", "azureObjectId", "displayName", "department", "userType")
         .where({ isActive: true })
     );
-    let oUser = aActiveUsers.find((oCandidate) => {
+    const aMatchedUsers = aActiveUsers.filter((oCandidate) => {
       const sCandidateEmail = String(oCandidate.email || "").trim().toLowerCase();
       const sCandidatePrincipal = String(oCandidate.userPrincipalName || "").trim().toLowerCase();
       const sCandidateObjectId = String(oCandidate.azureObjectId || "").trim().toLowerCase();
@@ -5276,6 +5286,10 @@ module.exports = class FlowmateService extends cds.ApplicationService {
         || sCandidatePrincipal === sNormalizedPrincipal
         || sCandidateObjectId === sNormalizedPrincipal;
     });
+    if (aMatchedUsers.length > 1) {
+      return req.reject(409, "Multiple active user records match your login. Contact an administrator to correct the duplicate identities.");
+    }
+    let oUser = aMatchedUsers[0];
     if (!oUser && cds.env.profiles?.includes("development")) {
       const sLocalUser = String(process.env.FLOWMATE_LOCAL_USER || "ca.admin@flowmate.demo").trim().toLowerCase();
       oUser = aActiveUsers.find((oCandidate) =>
@@ -5285,6 +5299,10 @@ module.exports = class FlowmateService extends cds.ApplicationService {
     }
     if (!oUser) {
       return req.reject(403, "Your user is not provisioned in the shared Flowmate master data service");
+    }
+    const sCanonicalEmail = this._recordEmail(oUser.email);
+    if (sCanonicalEmail && aActiveUsers.filter(candidate => this._recordEmail(candidate.email) === sCanonicalEmail).length > 1) {
+      return req.reject(409, "Multiple active users share this email. Contact an administrator before accessing personal records.");
     }
     const sResolvedEmail = sEmail || oUser?.email || oUser?.userPrincipalName || (this._looksLikeEmail(sPrincipal) ? sPrincipal : "");
 
@@ -5331,26 +5349,18 @@ module.exports = class FlowmateService extends cds.ApplicationService {
   }
 
   _applyVisibleRequestsWhere(query, reservationUser, delegatedUserIds = [], teamIds = []) {
-    const sUserId = reservationUser.user.ID;
-    const aTaskOwnerIds = [...new Set([sUserId, ...delegatedUserIds].filter(Boolean))];
     const qAssignedRequests = SELECT.from(this.entities.ProcessTasks)
       .columns("request_ID")
-      .where([
-        { ref: ["processorUser_ID"] }, "in", { list: aTaskOwnerIds.map((id) => ({ val: id })) },
-        "or", { ref: ["assignedUser_ID"] }, "in", { list: aTaskOwnerIds.map((id) => ({ val: id })) }
-      ]);
+      .where({ xpr: this._taskAssignmentPredicates(reservationUser, delegatedUserIds) });
     const qAssignedLoaRequests = SELECT.from(this.entities.ProcessTasks)
       .columns("request_ID")
       .where({ isLoaApproval: true, status_code: TASK_STATUS.OPEN })
-      .where([
-        { ref: ["processorUser_ID"] }, "in", { list: aTaskOwnerIds.map((id) => ({ val: id })) },
-        "or", { ref: ["assignedUser_ID"] }, "in", { list: aTaskOwnerIds.map((id) => ({ val: id })) }
-      ]);
+      .where({ xpr: this._taskAssignmentPredicates(reservationUser, delegatedUserIds) });
     const aVisibility = [
-      { ref: ["requesterUser_ID"] }, "=", { val: sUserId },
+      this._recordOwnerPredicate(reservationUser, "requesterUser_ID", "requesterEmail"),
       "or", "(", { ref: ["reservedBy"] }, "is not", "null", "and", "(",
-      { ref: ["reservedByUser_ID"] }, "=", { val: sUserId },
-      "or", { ref: ["processorUser_ID"] }, "=", { val: sUserId },
+      this._reservedRecordPredicate(reservationUser),
+      "or", this._recordOwnerPredicate(reservationUser, "processorUser_ID", "processorEmail"),
       "or", { ref: ["ID"] }, "in", qAssignedRequests,
       ")", ")",
       "or", "(", { ref: ["status_code"] }, "=", { val: PROCESS_STATUS.PENDING_APPROVAL },
@@ -5471,7 +5481,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
   }
 
   _isTaskVisibleForRequest(task, request, reservationUser, delegatedUserIds = []) {
-    if (this._isTaskAssignedToCurrentUser(task, reservationUser, delegatedUserIds)) {
+    if (this._taskRecordVisible(task, reservationUser, delegatedUserIds)) {
       return true;
     }
 
@@ -5484,6 +5494,10 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       return false;
     }
 
+    if (request.requesterEmail) {
+      const email = this._recordEmail(request.requesterEmail);
+      return Boolean(email && email === this._recordVisibilityEmail(reservationUser));
+    }
     if (request.requesterUser_ID && reservationUser.user?.ID) {
       return request.requesterUser_ID === reservationUser.user.ID;
     }
@@ -5900,7 +5914,7 @@ module.exports = class FlowmateService extends cds.ApplicationService {
 
   _setProcessorSnapshot(target, user) {
     target.processor = this._userDisplayName(user);
-    target.processorEmail = this._userEmail(user);
+    target.processorEmail = this._recordEmail(user.email) || null;
   }
 
   _setProcessorTeamSnapshot(target, team) {
@@ -7024,6 +7038,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
         referenceNumber: sReferenceNumber,
         request_ID: request.ID,
         assignedUser_ID: approver.ID,
+        assignedUserEmail: this._recordEmail(approver.email) || null,
         processorUser_ID: approver.ID,
         processor: sDisplayName,
         processorEmail: sEmail,
@@ -7276,6 +7291,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
   await cds.tx(req).run(
     UPDATE(this.entities.ProcessRequests, request.ID).set({
       reservedByUser_ID: oCurrentUser?.ID || null,
+      reservedByEmail: this._recordEmail(oCurrentUser?.email) || null,
       reservedBy: sReservedBy,
       reservedAt: this._now(),
       processorUser_ID: oCurrentUser?.ID || null,
@@ -7539,6 +7555,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
       : TASK_STATUS.OPEN;
 
     const reportingTiming = await this._i2pTaskTiming(req, request, step);
+    const recordEmails = await this._captureTaskRecordEmails(req, oTaskOwnership, request);
 
 
     await cds.tx(req).run(
@@ -7552,6 +7569,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
         processorTeam_ID: oTaskOwnership.processorTeam_ID,
         processorTeamName: oTaskOwnership.processorTeamName,
         processorEmail: oTaskOwnership.processorEmail,
+        ...recordEmails,
         stepNo: step.stepNo,
         taskName: step.stepName,
         // Kept for workflow compatibility; assignee details are no longer presented by the UI.
@@ -7753,6 +7771,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
           processor: null,
           processorEmail: null,
           assignedUser_ID: null,
+          assignedUserEmail: null,
           isTeamTask: true
         })
       );
@@ -7773,6 +7792,7 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
         assignedTo: ownership.assignedTo,
         processor: ownership.processor,
         processorEmail: ownership.processorEmail,
+        ...await this._captureTaskRecordEmails(req, ownership),
         isTeamTask: Boolean(ownership.processorTeam_ID)
       })
     );
@@ -8689,3 +8709,4 @@ async _completePaymentsViaSettlement(req, settlement, payments) {
 Object.assign(module.exports.prototype, require("./lib/loa-workflow")(LOA_AMOUNT_SOURCE_FIELD));
 Object.assign(module.exports.prototype, require("./lib/i2p-reporting"));
 Object.assign(module.exports.prototype, require("./lib/activity-reporting"));
+Object.assign(module.exports.prototype, require("./lib/record-identity"));

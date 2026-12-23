@@ -333,6 +333,8 @@ service FlowmateService {
         otherPaymentType : redirected to OtherPaymentTypes,
         utilityPaymentType : redirected to UtilityPaymentTypes
     };
+    @readonly
+    entity MyReservedRequests as projection on ProcessRequests;
     // Queue-only projection. Unlike ProcessRequests, this endpoint never exposes
     // another team's unreserved work to an interactive user.
     @readonly
