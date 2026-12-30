@@ -869,40 +869,42 @@ sap.ui.define([
             this._setRequestsLayout(fLibrary.LayoutType.EndColumnFullScreen);
         },
 
-        async onSaveRequestStatus() {
-            const sStatusCode = this.getView().getModel("statusEdit").getProperty("/requestStatus");
-
-            return this._updateRequestStatus(sStatusCode);
-        },
-
-        async onRequestStatusAction(oEvent) {
-            return this._updateRequestStatus(oEvent.getSource().getKey());
-        },
-
-        async _updateRequestStatus(sStatusCode) {
-
-            if (!this._sSelectedRequestId || !sStatusCode) {
-                return;
-            }
-
-            this.showBusy();
-
-            try {
-                await this.callAction("updateRequestStatus", {
-                    requestId: this._sSelectedRequestId,
-                    statusCode: sStatusCode
-                });
-                MessageToast.show(this.getText("requestStatusUpdatedMessage"));
-                this._refreshRequestHeader();
-                this._refreshHistorySection();
-                this.byId("requestsTable").getBinding("items").refresh();
-            } catch (oError) {
-                MessageBox.error(this.getErrorMessage(oError, this.getText("statusUpdateErrorMessage")));
-            } finally {
-                this.hideBusy();
-            }
-        },
-
+        // Manual request Change Status disabled.
+//         async onSaveRequestStatus() {
+//             const sStatusCode = this.getView().getModel("statusEdit").getProperty("/requestStatus");
+//
+//             return this._updateRequestStatus(sStatusCode);
+//         },
+//
+//         async onRequestStatusAction(oEvent) {
+//             return this._updateRequestStatus(oEvent.getSource().getKey());
+//         },
+//
+//         async _updateRequestStatus(sStatusCode) {
+//
+//             if (!this._sSelectedRequestId || !sStatusCode) {
+//                 return;
+//             }
+//
+//             this.showBusy();
+//
+//             try {
+//                 await this.callAction("updateRequestStatus", {
+//                     requestId: this._sSelectedRequestId,
+//                     statusCode: sStatusCode
+//                 });
+//                 MessageToast.show(this.getText("requestStatusUpdatedMessage"));
+//                 this._refreshRequestHeader();
+//                 this._refreshHistorySection();
+//                 this.byId("requestsTable").getBinding("items").refresh();
+//             } catch (oError) {
+//                 MessageBox.error(this.getErrorMessage(oError, this.getText("statusUpdateErrorMessage")));
+//             } finally {
+//                 this.hideBusy();
+//             }
+//         },
+//
+//
         async onSaveRequestTaskStatus() {
             const sStatusCode = this.getView().getModel("statusEdit").getProperty("/taskStatus");
 
@@ -3857,6 +3859,9 @@ async onBudgetCheckConfirm() {
 
         async _updateAttachmentUploadAllowed(sRequestId) {
             const oRequestEditModel = this.getView().getModel("requestEdit");
+            oRequestEditModel.setProperty("/attachmentUploadAllowed", false); // default to false while checking
+            const oPermissions = this.getModel("permissions");
+            if (!oPermissions.getProperty("/loaded")) await this.getOwnerComponent()._loadPermissions();
             const sCurrentUserId = this._sCurrentReservationUserId;
             const oRequest = this.byId("requestObjectPage")?.getBindingContext()?.getObject();
 

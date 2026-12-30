@@ -93,7 +93,8 @@ sap.ui.define([
             this.getRouter().getRoute("RouteReports").attachPatternMatched(this.onRouteMatched, this);
         },
 
-        onRouteMatched() {
+        async onRouteMatched() {
+            if (!await this.requireAdministrator()) return;
             this.setOneColumnLayout();
             this._showCatalogue();
         },

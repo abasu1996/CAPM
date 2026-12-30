@@ -417,11 +417,3 @@ entity ProjectTypePcc : cuid, managed {
   projectType : String(20) not null;
   isActive    : Boolean default true;
 }
-
-entity PIRApprovers : cuid, managed {
-  purchasingGroup : String(40) not null;
-  description     : String(180);
-  ccL1Approver    : Association to one Users @assert.target; // CC L1 Approver (UD) - CXO-1
-  scmBuyer        : Association to one Users @assert.target;
-  isActive        : Boolean default true;
-}

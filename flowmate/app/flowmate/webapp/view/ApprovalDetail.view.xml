@@ -43,7 +43,7 @@
                     <Button
                         icon="sap-icon://employee"
                         text="{i18n>delegationsNavButton}"
-                        press=".onNavToDelegations" />
+                        visible="{permissions>/isAdmin}" press=".onNavToDelegations" />
                     <Button
                         icon="sap-icon://refresh"
                         tooltip="{i18n>refreshButton}"

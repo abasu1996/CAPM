@@ -14,7 +14,8 @@ sap.ui.define([
             this.getRouter().getRoute("RouteDelegations").attachPatternMatched(this.onRouteMatched, this);
         },
 
-        onRouteMatched() {
+        async onRouteMatched() {
+            if (!await this.requireAdministrator()) return;
             this.setOneColumnLayout();
         },
 

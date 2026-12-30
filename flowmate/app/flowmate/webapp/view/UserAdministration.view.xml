@@ -18,7 +18,7 @@
                 <f:actions>
                     <Button icon="sap-icon://home" text="{i18n>dashboardNavButton}" press=".onNavToDashboard" />
                     <Button icon="sap-icon://action-settings" text="{i18n>adminNavButton}" visible="{permissions>/isAdmin}" press=".onNavToAdminConfig" />
-                    <Button icon="sap-icon://employee" text="{i18n>delegationsNavButton}" press=".onNavToDelegations" />
+                    <Button icon="sap-icon://employee" text="{i18n>delegationsNavButton}" visible="{permissions>/isAdmin}" press=".onNavToDelegations" />
                 </f:actions>
             </f:DynamicPageTitle>
         </f:title>

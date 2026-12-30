@@ -34,7 +34,7 @@
                     <Button
                         icon="sap-icon://employee"
                         text="{i18n>delegationsNavButton}"
-                        press=".onNavToDelegations" />
+                        visible="{permissions>/isAdmin}" press=".onNavToDelegations" />
                 </f:actions>
             </f:DynamicPageTitle>
         </f:title>
@@ -139,7 +139,7 @@
                         class="flowmateTile flowmateTileReports"
                         header="{i18n>reportsTitle}"
                         subheader="{i18n>reportsSubtitle}"
-                        press=".onOpenReports">
+                        visible="{permissions>/isAdmin}" press=".onOpenReports">
                         <TileContent>
                             <!-- <NumericContent icon="sap-icon://business-objects-experience" /> -->
                             <ImageContent src="sap-icon://business-objects-experience" />
@@ -160,7 +160,7 @@
                         class="flowmateTile flowmateTileDelegations"
                         header="{i18n>delegationsTitle}"
                         subheader="{i18n>delegationsSubtitle}"
-                        press=".onOpenDelegations">
+                        visible="{permissions>/isAdmin}" press=".onOpenDelegations">
                         <TileContent>
                             <!-- <NumericContent icon="sap-icon://employee" /> -->
                             <ImageContent src="sap-icon://employee" />

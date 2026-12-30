@@ -49,7 +49,7 @@
                             <Button
                                 icon="sap-icon://employee"
                                 text="{i18n>delegationsNavButton}"
-                                press=".onNavToDelegations" />
+                                visible="{permissions>/isAdmin}" press=".onNavToDelegations" />
                             <Button
                                 icon="sap-icon://display"
                                 text="{i18n>openRequestButton}"
@@ -325,7 +325,7 @@
                                 type="Emphasized">
                                 <menu>
                                     <Menu>
-                                        <MenuItem
+                                        <!-- <MenuItem
                                             text="{i18n>changeRequestStatusAction}"
                                             icon="sap-icon://status-in-process"
                                             visible="{requestEdit>/editable}"
@@ -336,7 +336,7 @@
                                                     text="{name}"
                                                     press=".onRequestStatusAction" />
                                             </items>
-                                        </MenuItem>
+                                        </MenuItem> -->
                                         <MenuItem
                                             text="{i18n>reserveRequestButton}"
                                             icon="sap-icon://locked"
@@ -2636,7 +2636,8 @@
                                                 <Column><Text text="{i18n>referenceNumberLabel}" /></Column>
                                                 <Column><Text text="{i18n>fileNameLabel}" /></Column>
                                                 <Column><Text text="{i18n>mimeTypeLabel}" /></Column>
-                                                <Column><Text text="{i18n>statusLabel}" /></Column>
+                                                <!-- <Column><Text text="{i18n>statusLabel}" /></Column> -->
+                                                <Column><Text text="{i18n>createdByLabel}" /></Column>
                                                 <Column hAlign="End"><Text text="{i18n>actionsLabel}" /></Column>
                                             </columns>
                                             <items>
@@ -2645,11 +2646,12 @@
                                                         <Text text="{referenceNumber}" />
                                                         <Text text="{filename}" />
                                                         <Text text="{mimeType}" />
-                                                        <ObjectStatus
+                                                        <!-- <ObjectStatus
                                                             class="flowmateSemanticStatus"
                                                             text="{status}"
                                                             state="{path: 'status', formatter: '.formatStatusState'}"
-                                                            inverted="true" />
+                                                            inverted="true" /> -->
+                                                        <Text text="{createdBy}" />
                                                         <HBox justifyContent="End">
                                                             <Button
                                                                 icon="sap-icon://show"

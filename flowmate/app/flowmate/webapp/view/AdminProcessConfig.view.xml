@@ -20,7 +20,7 @@
                     <Button icon="sap-icon://request" text="{i18n>requestsNavButton}" press=".onNavToRequests" />
                     <Button icon="sap-icon://workflow-tasks" text="{i18n>tasksNavButton}" press=".onNavToTasks" />
                     <Button icon="sap-icon://add-document" text="{i18n>createRequestButton}" press=".onNavToCreateRequest" />
-                    <Button icon="sap-icon://employee" text="{i18n>delegationsNavButton}" press=".onNavToDelegations" />
+                    <Button icon="sap-icon://employee" text="{i18n>delegationsNavButton}" visible="{permissions>/isAdmin}" press=".onNavToDelegations" />
                     <Button icon="sap-icon://group" text="{i18n>userAdminNavButton}" press=".onNavToUserAdministration" />
                 </f:actions>
             </f:DynamicPageTitle>

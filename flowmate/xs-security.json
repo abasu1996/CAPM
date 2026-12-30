@@ -49,6 +49,10 @@
       "grant-as-authority-to-apps": [
         "$XSAPPNAME(application,flowmate-api-client)"
       ]
+    },
+    {
+      "name": "$XSAPPNAME.I2PRequester",
+      "description": "Create and manage I2P requests, perform assigned tasks, and track request progress"
     }
   ],
   "attributes": [],
@@ -58,6 +62,13 @@
       "description": "Administer Flowmate configuration, users, and delegate assignments",
       "scope-references": [
         "$XSAPPNAME.Admin"
+      ]
+    },
+    {
+      "name": "I2PRequester",
+      "description": "I2P Requester - Create requests, perform assigned tasks, and track request progress",
+      "scope-references": [
+        "$XSAPPNAME.I2PRequester"
       ]
     },
     {

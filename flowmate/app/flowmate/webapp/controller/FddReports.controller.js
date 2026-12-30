@@ -16,6 +16,7 @@ sap.ui.define([
             this.getRouter().getRoute("RouteFddReports").attachPatternMatched(this.onRouteMatched, this);
         },
         async onRouteMatched(event) {
+            if (!await this.requireAdministrator()) return;
             this.setOneColumnLayout();
             const args = event.getParameter("arguments");
             const model = this.getView().getModel("report");

@@ -634,6 +634,7 @@ const TASK_NOTIFICATION_SUBJECT_PREFIX = {
 };
 module.exports = class FlowmateService extends cds.ApplicationService {
   async init() {
+    this._registerAdminFeatureAuthorization();
     this._registerI2pReporting();
     this._configCache = new Map();
     this._configCacheTtlMs = this._getConfigCacheTtlMs();
@@ -2997,75 +2998,77 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       return true;
     });
 
-    this.on("updateRequestStatus", async (req) => {
-      const { requestId, statusCode } = req.data;
-      const request = await cds.tx(req).run(SELECT.one.from(ProcessRequests).where({ ID: requestId }).forUpdate());
-
-      if (!request) {
-        return req.reject(404, `Process request ${requestId} was not found`);
-      }
-
-      if (request.status_code === PROCESS_STATUS.PENDING_APPROVAL) {
-        return req.reject(409, "Use the LoA approval decision to move a pending request forward");
-      }
-
-      await this._rejectIfRequestReservedByAnotherUser(req, request, Users);
-
-      if (this._isLockedRequest(request)) {
-        return this._rejectLockedRequest(req);
-      }
-
-      if (!await this._isConfiguredStatus(req, ProcessStatus, statusCode)) {
-        return req.reject(400, "Select a valid request status");
-      }
-
-      if (request.status_code === statusCode) {
-        return true;
-      }
-      if (request.loaWorkflowMode === "GUIDED" && statusCode === PROCESS_STATUS.PENDING_APPROVAL) {
-        return req.reject(409, "LoA approval starts automatically when the configured guided step is reached");
-      }
-
-      if (statusCode === PROCESS_STATUS.COMPLETED) {
-        if (request.loaWorkflowMode === "GUIDED" && request.loaApprovalState !== "APPROVED") {
-          return req.reject(409, "Complete the configured LoA approval before completing this request");
-        }
-        const steps = await this._getSteps(req, request.subProcessType_code);
-        const incompleteStep = await this._findIncompleteGuidedStep(req, requestId, steps, {
-          includeClosingSteps: true,
-          allowTerminalTasks: true
-        });
-
-        if (incompleteStep) {
-          return req.reject(400, `Complete step ${incompleteStep.stepNo} - ${incompleteStep.stepName} and approve all its tasks before completing this request`);
-        }
-      }
-
-      await cds.tx(req).run(
-        UPDATE(ProcessRequests, requestId).set({ status_code: statusCode,
-          ...([PROCESS_STATUS.COMPLETED, PROCESS_STATUS.REJECTED].includes(statusCode) ? { completedAt: this._now() } : {}) })
-      );
-      if (statusCode === PROCESS_STATUS.COMPLETED) {
-        if (request.subProcessType_code === "NON_PO_CC_PAYMENT") {
-          return req.reject(409, "Credit Card Payment requests can only be completed through a settlement request");
-        }
-        await this._completePredecessorOnSettlement(req, request);
-      }
-
-      await this._writeHistory(req, {
-        requestId,
-        stepNo: request.currentStep || 0,
-        action: "STATUS_CHANGED",
-        actor: req.user?.id,
-        oldStatus: request.status_code,
-        newStatus: statusCode,
-        remarks: "Request status changed manually"
-      });
-      await this._notifyRequestFinalStatus(req, requestId, "Request status changed manually");
-
-      return true;
-    });
-
+    // Manual request Change Status disabled.
+//     this.on("updateRequestStatus", async (req) => {
+//       const { requestId, statusCode } = req.data;
+//       const request = await cds.tx(req).run(SELECT.one.from(ProcessRequests).where({ ID: requestId }).forUpdate());
+//
+//       if (!request) {
+//         return req.reject(404, `Process request ${requestId} was not found`);
+//       }
+//
+//       if (request.status_code === PROCESS_STATUS.PENDING_APPROVAL) {
+//         return req.reject(409, "Use the LoA approval decision to move a pending request forward");
+//       }
+//
+//       await this._rejectIfRequestReservedByAnotherUser(req, request, Users);
+//
+//       if (this._isLockedRequest(request)) {
+//         return this._rejectLockedRequest(req);
+//       }
+//
+//       if (!await this._isConfiguredStatus(req, ProcessStatus, statusCode)) {
+//         return req.reject(400, "Select a valid request status");
+//       }
+//
+//       if (request.status_code === statusCode) {
+//         return true;
+//       }
+//       if (request.loaWorkflowMode === "GUIDED" && statusCode === PROCESS_STATUS.PENDING_APPROVAL) {
+//         return req.reject(409, "LoA approval starts automatically when the configured guided step is reached");
+//       }
+//
+//       if (statusCode === PROCESS_STATUS.COMPLETED) {
+//         if (request.loaWorkflowMode === "GUIDED" && request.loaApprovalState !== "APPROVED") {
+//           return req.reject(409, "Complete the configured LoA approval before completing this request");
+//         }
+//         const steps = await this._getSteps(req, request.subProcessType_code);
+//         const incompleteStep = await this._findIncompleteGuidedStep(req, requestId, steps, {
+//           includeClosingSteps: true,
+//           allowTerminalTasks: true
+//         });
+//
+//         if (incompleteStep) {
+//           return req.reject(400, `Complete step ${incompleteStep.stepNo} - ${incompleteStep.stepName} and approve all its tasks before completing this request`);
+//         }
+//       }
+//
+//       await cds.tx(req).run(
+//         UPDATE(ProcessRequests, requestId).set({ status_code: statusCode,
+//           ...([PROCESS_STATUS.COMPLETED, PROCESS_STATUS.REJECTED].includes(statusCode) ? { completedAt: this._now() } : {}) })
+//       );
+//       if (statusCode === PROCESS_STATUS.COMPLETED) {
+//         if (request.subProcessType_code === "NON_PO_CC_PAYMENT") {
+//           return req.reject(409, "Credit Card Payment requests can only be completed through a settlement request");
+//         }
+//         await this._completePredecessorOnSettlement(req, request);
+//       }
+//
+//       await this._writeHistory(req, {
+//         requestId,
+//         stepNo: request.currentStep || 0,
+//         action: "STATUS_CHANGED",
+//         actor: req.user?.id,
+//         oldStatus: request.status_code,
+//         newStatus: statusCode,
+//         remarks: "Request status changed manually"
+//       });
+//       await this._notifyRequestFinalStatus(req, requestId, "Request status changed manually");
+//
+//       return true;
+//     });
+//
+//
     this.on("updateTaskStatus", async (req) => {
       const { taskId, statusCode } = req.data;
       const task = await this._getTask(req, taskId);
@@ -5598,23 +5601,27 @@ module.exports = class FlowmateService extends cds.ApplicationService {
       return req.reject(403, "The integration client can only change attachments for requests it created");
     }
 
+    // Every non-Admin user must have the I2PRequester role.
+    if (!req.user?.is("I2PRequester")) {
+      return req.reject(403, "I2PRequester role is required");
+    }
     const oReservationUser = await this._currentReservationUser(req);
     const sCurrentUserId = oReservationUser.user?.ID;
-    const oActiveTask = sCurrentUserId
-      ? await cds.tx(req).run(
-        SELECT.one.from(this._dbProcessTasksEntity())
-          .columns("ID")
-          .where({
-            request_ID: requestId,
-            processorUser_ID: sCurrentUserId,
-            status_code: { in: [TASK_STATUS.OPEN, TASK_STATUS.SENT_BACK] }
-          })
-      )
-      : null;
+    // const oActiveTask = sCurrentUserId
+    //   ? await cds.tx(req).run(
+    //     SELECT.one.from(this._dbProcessTasksEntity())
+    //       .columns("ID")
+    //       .where({
+    //         request_ID: requestId,
+    //         processorUser_ID: sCurrentUserId,
+    //         status_code: { in: [TASK_STATUS.OPEN, TASK_STATUS.SENT_BACK] }
+    //       })
+    //   )
+    //   : null;
 
-    if (!oActiveTask) {
-      return req.reject(403, "An open or sent back task assigned to you is required to change attachments");
-    }
+    // if (!oActiveTask) {
+    //   return req.reject(403, "An open or sent back task assigned to you is required to change attachments");
+    // }
 
     if (upload) {
       // A user who can see the request may add an attachment.  The second
@@ -6056,6 +6063,20 @@ module.exports = class FlowmateService extends cds.ApplicationService {
   _isVendorNotificationStep(step) {
     const v = step?.isVendorNotification;
     return v === true || v === 1 || v === "true" || v === "1";
+  }
+
+  _registerAdminFeatureAuthorization() {
+    const rejectExcludedFeature = (req) => {
+      if (!this._isAdministrator(req)) {
+        return req.reject(403, "Only an administrator can access reports or delegation management");
+      }
+    };
+    this.before(["READ", "CREATE", "UPDATE", "DELETE"], "Delegations", rejectExcludedFeature);
+    this.before([
+      "getReportDashboard", "getReportDrilldown", "exportReportDashboardPdf",
+      "getI2pReport", "exportI2pReport", "getI2pReportActivities",
+      "getI2pTaskFlows", "notifyI2pReportProcessor"
+    ], rejectExcludedFeature);
   }
 
   _isAdministrator(req) {
